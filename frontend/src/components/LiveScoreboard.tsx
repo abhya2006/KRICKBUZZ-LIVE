@@ -4,6 +4,7 @@ import { useDeliveryStream } from '../hooks/useDeliveryStream';
 import { PredictionPanel } from './PredictionPanel';
 import { ChatPanel } from './ChatPanel';
 import { AskMatchPanel } from './AskMatchPanel';
+import { MatchScorecard } from './MatchScorecard';
 import { getCommentary, type CommentaryLine } from '../api/ai';
 import { useEffect, useState } from 'react';
 
@@ -51,6 +52,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
           <div className="score-stat"><Gauge size={17} /><span><small>RUN RATE</small><strong>{latest.legalBalls ? latest.runRate.toFixed(2) : '—'}</strong></span></div>
         </div>
         {latest.target !== null && <p className="score-eyebrow mt-3">Target {latest.target}</p>}
+        <p className="score-eyebrow mt-3">Last delivery · {latest.batsmanName} facing {latest.bowlerName}</p>
       </> : <p className="mt-6 text-slate-300" role="status">Waiting for the first delivery…</p>}
       <div className="recent-strip">
         <span>LAST 6 BALLS</span>
@@ -64,6 +66,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
         </div>
       </div>
     </div>
+    <MatchScorecard match={match} />
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       <section className="surface p-5 sm:p-7" aria-label="Ball-by-ball commentary">
         <div className="flex items-center justify-between gap-3">

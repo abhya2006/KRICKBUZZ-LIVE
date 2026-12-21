@@ -1,0 +1,12 @@
+package com.krickbuzz.live.dto;
+
+import java.util.List;
+import java.util.Map;
+
+public record ScorecardDto(int cycle, long sequence, List<Innings> innings) {
+    public record Innings(int number, int runs, int wickets, int legalBalls, String overs,
+                          double runRate, Integer target, Double requiredRate, Map<String, Integer> extras,
+                          List<Batter> batters, List<Bowler> bowlers) { }
+    public record Batter(String name, int runs, int balls, int fours, int sixes, String dismissal) { }
+    public record Bowler(String name, int legalBalls, String overs, int runs, int wickets, double economy) { }
+}
