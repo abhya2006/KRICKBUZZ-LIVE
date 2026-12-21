@@ -6,6 +6,7 @@ import { ChatPanel } from './ChatPanel';
 import { AskMatchPanel } from './AskMatchPanel';
 import { MatchScorecard } from './MatchScorecard';
 import { WinProbability } from './WinProbability';
+import { LiveBroadcast } from './LiveBroadcast';
 import { getCommentary, type CommentaryLine } from '../api/ai';
 import { useEffect, useState } from 'react';
 
@@ -30,6 +31,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
   }, [match.id]);
 
   return <section className="mt-5 space-y-5" aria-label="Live match dashboard">
+    <LiveBroadcast key={match.id} matchId={match.id} />
     <div className="broadcast-hero">
       <div className="broadcast-top">
         <span className="broadcast-live"><span className="live-dot" /> LIVE MATCH CENTRE</span>

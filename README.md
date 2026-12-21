@@ -67,3 +67,8 @@ The simulator runs one demo match in repeated two-innings cycles. The deployment
 - [Architecture](ARCHITECTURE.md)
 - [20-minute walkthrough](docs/WALKTHROUGH.md)
 - [Environment examples](.env.example) and [deployment example](.env.production.example)
+
+## Live video
+
+See [Live video setup](docs/LIVE_BROADCAST.md) for connecting an authorized
+YouTube broadcast to the demo Match Centre.
