@@ -20,7 +20,7 @@ public final class ScorecardCalculator {
         for (Ball ball : balls) byInnings.computeIfAbsent(ball.getInnings(), ignored -> new ArrayList<>()).add(ball);
         List<ScorecardDto.Innings> innings = new ArrayList<>();
         byInnings.forEach((number, deliveries) -> innings.add(innings(number, deliveries)));
-        return new ScorecardDto(cycle, sequence, innings);
+        return new ScorecardDto(cycle, sequence, innings, null);
     }
 
     private static ScorecardDto.Innings innings(int number, List<Ball> balls) {
@@ -30,6 +30,7 @@ public final class ScorecardCalculator {
         for (ExtraType type : ExtraType.values()) extras.put(type.name(), 0);
         for (Ball ball : balls) {
             Batting batter = batting.computeIfAbsent(ball.getBatsmanName(), ignored -> new Batting());
+            if (ball.getNonStrikerName() != null) batting.computeIfAbsent(ball.getNonStrikerName(), ignored -> new Batting());
             batter.runs += ball.getRuns();
             if (ball.getLegal()) batter.balls++;
             if (ball.getRuns() == 4) batter.fours++;

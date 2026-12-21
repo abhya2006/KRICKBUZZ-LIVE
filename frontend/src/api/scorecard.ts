@@ -4,6 +4,7 @@ export interface Scorecard {
   cycle: number;
   sequence: number;
   innings: InningsScorecard[];
+  onField: { innings: number; striker: string; nonStriker: string; bowler: string } | null;
 }
 export interface InningsScorecard {
   number: number;

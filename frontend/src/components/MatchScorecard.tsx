@@ -17,7 +17,7 @@ export function MatchScorecard({ match }: { match: CricketMatch }) {
       } catch {
         if (!controller.signal.aborted) setError(true);
       } finally {
-        if (!controller.signal.aborted) timer = window.setTimeout(() => void refresh(), 5000);
+      if (!controller.signal.aborted) timer = window.setTimeout(() => void refresh(), 2500);
       }
     };
     void refresh();
@@ -34,6 +34,14 @@ export function MatchScorecard({ match }: { match: CricketMatch }) {
     </div>
     {error && <p role="alert" className="mt-3 text-sm text-amber-300">Scorecard refresh failed. Retrying automatically.</p>}
     {!card && !error && <p role="status" className="mt-4 text-slate-400">Loading scorecard…</p>}
+    {card?.onField && <div className="mt-5 grid gap-3 sm:grid-cols-3" aria-label="Players for the next delivery">
+      {[[`${team(card.onField.innings)} · On strike`, card.onField.striker], ['Non-striker', card.onField.nonStriker],
+        [`${team(card.onField.innings === 1 ? 2 : 1)} · Bowling`, card.onField.bowler]].map(([role, name]) =>
+        <div key={role} className="rounded-xl border border-pitch-400/25 bg-pitch-400/10 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-pitch-300">{role}</p>
+          <p className="mt-1 font-display text-2xl font-bold text-white">{name}</p>
+        </div>)}
+    </div>}
     {card && card.innings.length === 0 && <p className="mt-4 text-slate-400">No deliveries recorded yet.</p>}
     {innings && card && <>
       <div className="mt-4 flex flex-wrap gap-2" aria-label="Select innings">

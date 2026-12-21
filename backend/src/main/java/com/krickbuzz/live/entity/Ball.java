@@ -63,6 +63,11 @@ public class Ball extends BaseEntity {
     @Column(name = "batsman_name", nullable = false, length = 100)
     private String batsmanName;
 
+    @Column(name = "non_striker_name", length = 100)
+    private String nonStrikerName;
+    public String getNonStrikerName() { return nonStrikerName; }
+    public void setNonStrikerName(String name) { nonStrikerName = name; }
+
     @Column(name = "bowler_name", nullable = false, length = 100)
     private String bowlerName;
 

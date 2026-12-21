@@ -3,7 +3,8 @@ package com.krickbuzz.live.dto;
 import java.util.List;
 import java.util.Map;
 
-public record ScorecardDto(int cycle, long sequence, List<Innings> innings) {
+public record ScorecardDto(int cycle, long sequence, List<Innings> innings, OnField onField) {
+    public record OnField(int innings, String striker, String nonStriker, String bowler) { }
     public record Innings(int number, int runs, int wickets, int legalBalls, String overs,
                           double runRate, Integer target, Double requiredRate, Map<String, Integer> extras,
                           List<Batter> batters, List<Bowler> bowlers) { }

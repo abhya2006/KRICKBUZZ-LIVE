@@ -5,6 +5,7 @@ import com.krickbuzz.live.dto.DeliveryDto;
 import com.krickbuzz.live.engine.BallGenerator;
 import com.krickbuzz.live.engine.DeliveryOutcome;
 import com.krickbuzz.live.engine.ScoreState;
+import com.krickbuzz.live.engine.PlayerRotation;
 import com.krickbuzz.live.entity.Ball;
 import com.krickbuzz.live.entity.Match;
 import com.krickbuzz.live.entity.MatchStatus;
@@ -25,13 +26,15 @@ public class DeliveryService {
     private final BallGenerator generator;
     private final PredictionService predictions;
     private final CommentaryStore commentary;
+    private final PlayerRoster roster;
 
-    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary) {
+    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary, PlayerRoster roster) {
         this.matches = matches;
         this.balls = balls;
         this.generator = generator;
         this.predictions = predictions;
         this.commentary = commentary;
+        this.roster = roster;
     }
 
     @Transactional
@@ -55,10 +58,12 @@ public class DeliveryService {
         ball.setExtraType(outcome.extraType());
         ball.setIsWicket(outcome.wicket());
         ball.setDismissalType(outcome.dismissal());
-        String battingTeam = after.innings() == 1 ? match.getHomeTeam() : match.getAwayTeam();
-        String bowlingTeam = after.innings() == 1 ? match.getAwayTeam() : match.getHomeTeam();
-        ball.setBatsmanName(battingTeam + " batter " + Math.min(before.wickets() + 1, 11));
-        ball.setBowlerName(bowlingTeam + " bowler " + ((before.nextOver() - 1) % 5 + 1));
+        var batting = roster.players(match.getId(), after.innings() == 1 ? "HOME" : "AWAY");
+        var bowling = roster.players(match.getId(), after.innings() == 1 ? "AWAY" : "HOME");
+        var pair = PlayerRotation.next(previous, before, batting);
+        ball.setBatsmanName(pair.striker());
+        ball.setNonStrikerName(pair.nonStriker());
+        ball.setBowlerName(PlayerRotation.bowler(before.nextOver(), bowling));
         if (outcome.wicket()) ball.setDismissedPlayer(ball.getBatsmanName());
         ball.setInningsRuns(after.runs());
         ball.setInningsWickets(after.wickets());
