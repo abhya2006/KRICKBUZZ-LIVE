@@ -28,6 +28,7 @@ public interface BallRepository extends JpaRepository<Ball, UUID> {
                      @Param("innings") int innings, @Param("overNumber") int overNumber);
 
     Optional<Ball> findTopByMatchIdOrderBySequenceNumberDesc(UUID matchId);
+    List<Ball> findByMatchIdOrderBySequenceNumberDesc(UUID matchId, Pageable pageable);
     List<Ball> findByMatchIdAndSequenceNumberGreaterThanOrderBySequenceNumberAsc(
             UUID matchId, long sequenceNumber, Pageable pageable);
 

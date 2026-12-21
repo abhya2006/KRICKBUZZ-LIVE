@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { deliverySocketUrl, type Delivery } from '../api/deliveries';
+import { deliverySocketUrl, getDeliverySnapshot, type Delivery } from '../api/deliveries';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting';
 
@@ -13,6 +13,7 @@ export function useDeliveryStream(matchId: string) {
     let delay = 1000;
     let socket: WebSocket | undefined;
     let timer: number | undefined;
+    const controller = new AbortController();
     setFeed([]);
     setStatus('connecting');
 
@@ -42,9 +43,25 @@ export function useDeliveryStream(matchId: string) {
         delay = Math.min(delay * 2, 15000);
       };
     };
-    connect();
+    const bootstrap = async () => {
+      try {
+        const snapshot = await getDeliverySnapshot(matchId, controller.signal);
+        if (!active) return;
+        const balls = snapshot.balls;
+        cursor = balls[0]?.sequence ?? 0;
+        setFeed(balls);
+        connect();
+      } catch {
+        if (!active) return;
+        setStatus('reconnecting');
+        timer = window.setTimeout(() => void bootstrap(), delay);
+        delay = Math.min(delay * 2, 15000);
+      }
+    };
+    void bootstrap();
     return () => {
       active = false;
+      controller.abort();
       if (timer !== undefined) window.clearTimeout(timer);
       socket?.close();
     };

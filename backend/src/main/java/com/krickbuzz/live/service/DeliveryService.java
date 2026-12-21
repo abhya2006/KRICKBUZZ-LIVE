@@ -97,6 +97,12 @@ public class DeliveryService {
                 .map(ball -> DeliveryDto.from(ball, match.publicId())).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<DeliveryDto> recent(MatchRef match) {
+        return balls.findByMatchIdOrderBySequenceNumberDesc(match.id(), PageRequest.of(0, 60)).stream()
+                .map(ball -> DeliveryDto.from(ball, match.publicId())).toList();
+    }
+
     private String commentary(DeliveryOutcome outcome) {
         if (outcome.wicket()) return "Wicket! " + outcome.dismissal();
         if (outcome.extraType() != null) return outcome.extraType() + " called";

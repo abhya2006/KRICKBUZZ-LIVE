@@ -38,7 +38,7 @@ export function PredictionPanel({ matchId, sequence }: { matchId: string; sequen
             <p className="font-display text-xl font-bold text-white">{label}</p><p className="mt-1 text-xs text-slate-400">10 points for a correct bucket</p>
           </div>)}
         </div>
-        <p className="mt-4 text-xs text-slate-400">Prediction submissions are unavailable until accounts are connected.</p>
+        <p className="mt-4 text-xs text-slate-400">Predictions are currently read-only.</p>
       </>}
     </div>
     <div className="surface p-5 sm:p-8">

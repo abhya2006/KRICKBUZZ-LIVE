@@ -51,6 +51,6 @@ export function ChatPanel({ matchId }: { matchId: string }) {
           <p className="mt-1 break-words text-sm text-slate-200">{message.content}</p>
         </li>)}
       </ol>}
-    <p className="mt-4 text-xs text-slate-400">Posting is unavailable until accounts are connected.</p>
+    <p className="mt-4 text-xs text-slate-400">Chat is currently read-only.</p>
   </section>;
 }

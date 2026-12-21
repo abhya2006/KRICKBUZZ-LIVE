@@ -118,10 +118,12 @@ class DeliveryStreamIntegrationTest {
                 var response = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
                         + "/api/matches/demo/balls?since=3")).GET().build(), HttpResponse.BodyHandlers.ofString());
                 assertEquals(200, response.statusCode());
-                JsonNode body = json.readTree(response.body());
+                JsonNode body = json.readTree(response.body()).path("balls");
                 assertEquals(5, body.size());
                 assertEquals(4, body.get(0).path("sequence").asInt());
                 assertEquals(8, body.get(4).path("sequence").asInt());
+                assertEquals("ball", body.get(0).path("type").asText());
+                assertEquals(4, body.get(0).path("seq").asInt());
                 deliveries.simulateDemo();
                 deliveries.simulateDemo();
                 var leaders = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
@@ -221,7 +223,10 @@ class DeliveryStreamIntegrationTest {
 
     private void assertSequences(List<JsonNode> events, int start, int end) {
         assertEquals(end - start + 1, events.size());
-        for (int i = 0; i < events.size(); i++) assertEquals(start + i, events.get(i).path("sequence").asInt());
+        for (int i = 0; i < events.size(); i++) {
+            assertEquals("ball", events.get(i).path("type").asText());
+            assertEquals(start + i, events.get(i).path("seq").asInt());
+        }
     }
 
     class Listener implements WebSocket.Listener {

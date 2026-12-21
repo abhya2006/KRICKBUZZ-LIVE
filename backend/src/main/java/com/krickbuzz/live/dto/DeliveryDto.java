@@ -1,5 +1,7 @@
 package com.krickbuzz.live.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import com.krickbuzz.live.engine.ScoreState;
 import com.krickbuzz.live.entity.Ball;
 import com.krickbuzz.live.entity.DismissalType;
@@ -12,6 +14,12 @@ public record DeliveryDto(long sequence, String matchId, int cycle, int innings,
         boolean wicket, DismissalType dismissalType, String batsmanName, String bowlerName,
         String commentary, int inningsRuns, int inningsWickets, int legalBalls,
         String overs, double runRate, Integer target, Instant createdAt) {
+    @JsonProperty("type")
+    public String type() { return "ball"; }
+
+    @JsonProperty("seq")
+    public long seq() { return sequence; }
+
     public static DeliveryDto from(Ball ball, String matchId) {
         ScoreState score = new ScoreState(ball.getCycleNumber(), ball.getInnings(),
                 ball.getInningsRuns(), ball.getInningsWickets(), ball.getLegalBalls(), ball.getTargetRuns());

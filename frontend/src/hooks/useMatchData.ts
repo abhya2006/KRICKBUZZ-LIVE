@@ -15,7 +15,7 @@ export function useMatchData(id?: string) {
     request.then(setData).catch((reason: unknown) => {
       if (!controller.signal.aborted) {
         setError(reason instanceof ApiError && reason.status === 404
-          ? 'Match not found.' : 'Could not load matches. Check the API connection and try again.');
+          ? 'Match not found.' : 'Could not load matches. Please try again.');
       }
     });
     return () => controller.abort();

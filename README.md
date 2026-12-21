@@ -64,5 +64,6 @@ The simulator runs one demo match in repeated two-innings cycles. The deployment
 ## Documentation
 
 - [API reference](docs/API.md)
+- [Architecture](ARCHITECTURE.md)
 - [20-minute walkthrough](docs/WALKTHROUGH.md)
 - [Environment examples](.env.example) and [deployment example](.env.production.example)

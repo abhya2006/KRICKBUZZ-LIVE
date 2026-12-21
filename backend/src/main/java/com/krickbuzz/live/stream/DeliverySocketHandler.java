@@ -14,12 +14,16 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Every subscriber reads the committed database log using its own cursor. */
+/** Subscribers at the same cursor share a database read and serialized payloads. */
 @Component
 public class DeliverySocketHandler extends TextWebSocketHandler {
     private final DeliveryService deliveries;
@@ -48,25 +52,46 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
 
     @Scheduled(fixedDelay = 200)
     public void dispatch() {
+        Map<Cursor, List<Subscriber>> groups = new HashMap<>();
         subscribers.forEach((id, subscriber) -> {
             if (subscriber.busy.compareAndSet(false, true)) {
-                workers.submit(() -> {
-                    try {
-                        if (!subscriber.session.isOpen()) { subscribers.remove(id, subscriber); return; }
-                        for (DeliveryDto delivery : deliveries.readAfter(subscriber.match, subscriber.cursor)) {
-                            subscriber.session.sendMessage(new TextMessage(json.writeValueAsString(delivery)));
-                            subscriber.cursor = delivery.sequence();
-                        }
-                    } catch (Exception ex) {
-                        subscribers.remove(id, subscriber);
-                        try { subscriber.session.close(CloseStatus.SERVER_ERROR); } catch (IOException ignored) { }
-                    } finally {
-                        subscriber.busy.set(false);
-                    }
-                });
+                groups.computeIfAbsent(new Cursor(subscriber.match, subscriber.cursor), ignored -> new ArrayList<>())
+                        .add(subscriber);
             }
         });
+        groups.forEach((cursor, group) -> workers.submit(() -> {
+            try {
+                List<DeliveryDto> balls = deliveries.readAfter(cursor.match(), cursor.sequence());
+                List<TextMessage> messages = new ArrayList<>(balls.size());
+                for (DeliveryDto ball : balls) messages.add(new TextMessage(json.writeValueAsString(ball)));
+                for (Subscriber subscriber : group) workers.submit(() -> send(subscriber, balls, messages));
+            } catch (Exception ex) {
+                group.forEach(this::fail);
+            }
+        }));
     }
+
+    private void send(Subscriber subscriber, List<DeliveryDto> balls, List<TextMessage> messages) {
+        try {
+            if (!subscriber.session.isOpen()) return;
+            for (int i = 0; i < balls.size(); i++) {
+                subscriber.session.sendMessage(messages.get(i));
+                subscriber.cursor = balls.get(i).sequence();
+            }
+        } catch (Exception ex) {
+            fail(subscriber);
+        } finally {
+            subscriber.busy.set(false);
+        }
+    }
+
+    private void fail(Subscriber subscriber) {
+        subscribers.remove(subscriber.session.getId(), subscriber);
+        try { subscriber.session.close(CloseStatus.SERVER_ERROR); } catch (IOException ignored) { }
+        subscriber.busy.set(false);
+    }
+
+    private record Cursor(DeliveryService.MatchRef match, long sequence) { }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
@@ -80,7 +105,7 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
         final WebSocketSession session;
         final DeliveryService.MatchRef match;
         final AtomicBoolean busy = new AtomicBoolean();
-        long cursor;
+        volatile long cursor;
 
         Subscriber(WebSocketSession session, DeliveryService.MatchRef match, long cursor) {
             this.session = session;

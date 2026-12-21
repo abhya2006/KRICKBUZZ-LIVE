@@ -11,7 +11,7 @@ const tabs = [
 ] as const;
 
 export function MatchCentre() {
-  const [tab, setTab] = useState<Tab>('upcoming');
+  const [tab, setTab] = useState<Tab>('live');
   const { data, error, retry } = useMatchData();
   const matches = Array.isArray(data) ? data.filter((match) =>
     tab === 'live' ? match.status === 'LIVE' : tab === 'upcoming' ? match.status === 'SCHEDULED'

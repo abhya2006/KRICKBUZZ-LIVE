@@ -4,12 +4,12 @@ export function StadiumIllustration() {
     <svg viewBox="0 0 560 190" preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-hidden="true">
       <defs>
         <linearGradient id="stadium-sky" x2="0" y2="1">
-          <stop stopColor="#07172b" />
-          <stop offset="1" stopColor="#17433e" />
+          <stop stopColor="var(--stadium-sky-top, #07172b)" />
+          <stop offset="1" stopColor="var(--stadium-sky-bottom, #17433e)" />
         </linearGradient>
         <linearGradient id="stadium-grass" x2="0" y2="1">
-          <stop stopColor="#276b51" />
-          <stop offset="1" stopColor="#092b27" />
+          <stop stopColor="var(--stadium-grass-top, #449658)" />
+          <stop offset="1" stopColor="var(--stadium-grass-bottom, #123e29)" />
         </linearGradient>
         <radialGradient id="stadium-glow">
           <stop stopColor="#baffdf" stopOpacity=".8" />
@@ -27,7 +27,7 @@ export function StadiumIllustration() {
         })}
       </g>
       <ellipse cx="280" cy="163" rx="365" ry="60" fill="url(#stadium-grass)" stroke="#55947a" strokeWidth="1.5" />
-      <path d="M280 105L110 190h65zM280 105l40 85h62zM280 105l205 85h65z" fill="#75d39a" opacity=".12" />
+      <path d="M280 105L110 190h65zM280 105l40 85h62zM280 105l205 85h65z" fill="#a5e58a" opacity=".24" />
       <ellipse cx="280" cy="166" rx="230" ry="40" fill="none" stroke="#83c5a2" strokeOpacity=".5" />
       <path d="M267 124h26l13 53h-52z" fill="#a6a16e" opacity=".8" />
       {[48, 512].map((x) => (

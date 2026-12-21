@@ -1,3 +1,8 @@
+import { apiFetch } from './client';
+
+export const getDeliverySnapshot = (matchId: string, signal: AbortSignal) =>
+  apiFetch<{ balls: Delivery[] }>(`/matches/${encodeURIComponent(matchId)}/snapshot`, { signal });
+
 export interface Delivery {
   sequence: number;
   matchId: string;
@@ -30,3 +35,4 @@ export function deliverySocketUrl(matchId: string, since: number): string {
   url.searchParams.set('since', String(since));
   return url.toString();
 }
+
