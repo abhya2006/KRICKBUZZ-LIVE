@@ -5,6 +5,7 @@ header { border-bottom: 1px solid #285441; background: #081610; }
 .header-inner, main { max-width: 1000px; margin: auto; padding: 16px 20px; }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .header-inner strong { font-size: 1.25rem; letter-spacing: .04em; }
+.header-inner a { color: #8ef0b0; font-size: .85rem; text-decoration: underline; text-underline-offset: 3px; }
 .header-inner strong span, .eyebrow { color: #6ee7a3; }
 #connection { border: 1px solid #426452; border-radius: 99px; padding: 7px 12px; font-size: .8rem; }
 #connection[data-live="true"] { color: #8ef0b0; background: #163e29; border-color: #43a765; }

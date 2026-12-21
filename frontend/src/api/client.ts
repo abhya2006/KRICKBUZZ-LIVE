@@ -6,10 +6,14 @@
 
 export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
 
-// The server-rendered scoreboard is also available when the API is waking up.
+// The standalone scoreboard is available alongside the API.
 export const LIVE_SCORE_URL = API_BASE_URL.startsWith('http')
   ? `${API_BASE_URL.replace(/\/api$/, '')}/live.html`
-  : 'http://localhost:8080/live.html';
+  : import.meta.env.PROD ? '/live.html' : 'http://localhost:8080/live.html';
+
+export const LIVE_DASHBOARD_URL = API_BASE_URL.startsWith('http')
+  ? `${API_BASE_URL.replace(/\/api$/, '')}/matches/demo`
+  : '/matches/demo';
 
 export class ApiError extends Error {
   readonly status: number;

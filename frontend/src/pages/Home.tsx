@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, MapPin, Radio, Trophy } from 'lucide-react';
 import { useMatchData } from '../hooks/useMatchData';
 import { StadiumIllustration } from '../components/StadiumIllustration';
-import { LIVE_SCORE_URL } from '../api/client';
+import { LIVE_DASHBOARD_URL } from '../api/client';
+import { LiveScoreboard } from '../components/LiveScoreboard';
 
 export function Home() {
   const { data, error, retry } = useMatchData();
@@ -19,13 +20,16 @@ export function Home() {
         </h1>
         <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-300 sm:text-lg">Follow the score, the commentary and every moment of the match.</p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <a href={LIVE_SCORE_URL} className="btn-primary !px-6 !py-3">Watch live scoreboard <ArrowRight size={17} /></a>
+          {featured?.status === 'LIVE'
+            ? <Link to={'/matches/' + encodeURIComponent(featured.id)} className="btn-primary !px-6 !py-3">Watch live dashboard <ArrowRight size={17} /></Link>
+            : <a href={LIVE_DASHBOARD_URL} className="btn-primary !px-6 !py-3">Open live dashboard <ArrowRight size={17} /></a>}
           <Link to={featured ? '/matches/' + encodeURIComponent(featured.id) : '/match-centre'} className="btn-ghost">
             Explore matches
           </Link>
         </div>
       </div>
     </section>
+    {featured?.status === 'LIVE' && <LiveScoreboard key={featured.id} match={featured} />}
     <section className="mt-9" aria-labelledby="fixtures-title">
       <div className="mb-5 flex items-end justify-between gap-3">
         <div><p className="panel-kicker">Fixtures</p><h2 id="fixtures-title" className="font-display mt-1 text-3xl font-bold uppercase text-white">Match centre</h2></div>
