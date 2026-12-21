@@ -375,3 +375,93 @@
 :root[data-theme="light"] .ball-pill { color: #205936; background: rgba(70,145,70,.13); }
 :root[data-theme="light"] .ball-wicket { color: #922c2c; background: rgba(220,70,70,.13); }
 :root[data-theme="light"] .theme-toggle { color: #215b35; border-color: rgba(38,90,53,.25); }
+
+/* Live broadcast treatment */
+.broadcast-hero {
+  isolation: isolate;
+  border-color: rgba(110,231,183,.32);
+  background:
+    radial-gradient(ellipse at 88% 6%, rgba(70,220,142,.22), transparent 44%),
+    linear-gradient(120deg, #102d34 0%, #081827 54%, #07111e 100%);
+}
+.broadcast-hero::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 14%;
+  width: 9rem;
+  height: 100%;
+  pointer-events: none;
+  opacity: .42;
+  background: linear-gradient(105deg, transparent, rgba(181,255,220,.08), transparent);
+  animation: floodlight-sweep 8s ease-in-out infinite;
+}
+.broadcast-hero > * { z-index: 1; }
+.broadcast-hero > .broadcast-stadium-art {
+  position: absolute;
+  z-index: 0;
+  inset: 0 -2% 0 auto;
+  width: min(72%, 48rem);
+  opacity: .37;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.7) 48%, #000 100%);
+  animation: stadium-glow 7s ease-in-out infinite;
+}
+.broadcast-stadium-art svg { width: 100%; height: 100%; }
+.connection-online { color: #a7f3d0; }
+.connection-waiting { color: #fcd34d; }
+.score-line {
+  animation: score-arrival .48s cubic-bezier(.16,1,.3,1) both;
+}
+.broadcast-score {
+  text-shadow: 0 3px 28px rgba(0,0,0,.28);
+  font-variant-numeric: tabular-nums;
+}
+.ball-arrival {
+  animation: ball-arrival .58s cubic-bezier(.18,.89,.32,1.28) both;
+}
+.player-card { transition: transform .22s ease, border-color .22s ease, background .22s ease; }
+.player-card:hover { transform: translateY(-2px); border-color: rgba(110,231,183,.52); }
+.player-card-striker { box-shadow: inset 3px 0 0 rgba(52,211,153,.75); }
+.player-live-dot {
+  width: .42rem;
+  height: .42rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 9px rgba(52,211,153,.9);
+  animation: pulse-live 1.6s ease-in-out infinite;
+}
+@keyframes score-arrival {
+  from { opacity: .7; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ball-arrival {
+  0% { opacity: 0; transform: scale(.58) rotate(-20deg); }
+  68% { opacity: 1; transform: scale(1.13) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+@keyframes stadium-glow {
+  0%, 100% { opacity: .29; }
+  50% { opacity: .42; }
+}
+@keyframes floodlight-sweep {
+  0%, 100% { transform: translateX(-26px); opacity: .24; }
+  50% { transform: translateX(34px); opacity: .6; }
+}
+:root[data-theme="light"] .broadcast-hero {
+  background:
+    radial-gradient(ellipse at 88% 6%, rgba(87,169,74,.24), transparent 44%),
+    linear-gradient(120deg, #d9edce, #b9dbb2 54%, #d8edcf);
+}
+:root[data-theme="light"] .broadcast-stadium-art { opacity: .47; }
+@media (max-width: 640px) {
+  .broadcast-hero { padding: 1.15rem; }
+  .broadcast-stadium-art { width: 100%; opacity: .25; }
+  .broadcast-teams { gap: .9rem; }
+  .broadcast-score { font-size: clamp(3.8rem, 18vw, 5.5rem); }
+  .score-line { gap: .8rem; }
+  .score-stat { padding: .58rem .7rem; }
+}

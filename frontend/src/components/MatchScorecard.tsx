@@ -38,8 +38,11 @@ export function MatchScorecard({ match, sequence }: { match: CricketMatch; seque
     {card?.onField && <div className="mt-5 grid gap-3 sm:grid-cols-3" aria-label="Players for the next delivery">
       {[[`${team(card.onField.innings)} · On strike`, card.onField.striker], ['Non-striker', card.onField.nonStriker],
         [`${team(card.onField.innings === 1 ? 2 : 1)} · Bowling`, card.onField.bowler]].map(([role, name]) =>
-        <div key={role} className="rounded-xl border border-pitch-400/25 bg-pitch-400/10 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-pitch-300">{role}</p>
+        <div key={role} className={'player-card rounded-xl border border-pitch-400/25 bg-pitch-400/10 p-4' + (role.includes('On strike') ? ' player-card-striker' : '')}>
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-pitch-300">
+            {role.includes('On strike') && <span className="player-live-dot" />}
+            {role}
+          </p>
           <p className="mt-1 font-display text-2xl font-bold text-white">{name}</p>
         </div>)}
     </div>}

@@ -6,7 +6,7 @@ import { ChatPanel } from './ChatPanel';
 import { AskMatchPanel } from './AskMatchPanel';
 import { MatchScorecard } from './MatchScorecard';
 import { WinProbability } from './WinProbability';
-import { LiveBroadcast } from './LiveBroadcast';
+import { StadiumIllustration } from './StadiumIllustration';
 import { getCommentary, type CommentaryLine } from '../api/ai';
 import { useEffect, useState } from 'react';
 
@@ -31,11 +31,11 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
   }, [match.id]);
 
   return <section className="mt-5 space-y-5" aria-label="Live match dashboard">
-    <LiveBroadcast key={match.id} matchId={match.id} />
     <div className="broadcast-hero">
+      <div className="broadcast-stadium-art"><StadiumIllustration /></div>
       <div className="broadcast-top">
-        <span className="broadcast-live"><span className="live-dot" /> LIVE MATCH CENTRE</span>
-        <span role="status" className="broadcast-connection">
+        <span className="broadcast-live"><span className="live-dot animate-pulse-live" /> LIVE MATCH CENTRE</span>
+        <span role="status" className={'broadcast-connection ' + (status === 'connected' ? 'connection-online' : 'connection-waiting')}>
           {status === 'connected' ? <Wifi size={15} /> : <WifiOff size={15} />}
           {status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Reconnecting'}
         </span>
@@ -47,7 +47,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
         </div>)}
       </div>
       {latest ? <>
-        <div className="score-line">
+        <div className="score-line" key={latest.sequence}>
           <div><p className="score-eyebrow">Cycle {latest.cycle} · Innings {latest.innings}</p>
             <p className="broadcast-score">{latest.inningsRuns}<span>/{latest.inningsWickets}</span></p>
           </div>
@@ -62,7 +62,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
         <div className="flex flex-wrap gap-2">
           {feed.length === 0 ? <small className="text-slate-400">Awaiting deliveries</small> :
             feed.slice(0, 6).reverse().map(ball => <span key={ball.sequence}
-              className={'ball-pill ' + (ball.wicket ? 'ball-wicket' : '')}
+              className={'ball-pill ' + (ball.wicket ? 'ball-wicket' : '') + (ball.sequence === latest?.sequence ? ' ball-arrival' : '')}
               aria-label={'Delivery ' + ball.sequence + ': ' + (ball.wicket ? 'wicket' : ball.runs + ball.extras + ' runs')}>
               {ball.wicket ? 'W' : ball.extraType === 'WIDE' ? 'Wd' : ball.extraType === 'NO_BALL' ? 'Nb' : ball.runs + ball.extras}
             </span>)}
