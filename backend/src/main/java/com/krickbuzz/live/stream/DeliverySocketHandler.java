@@ -6,6 +6,7 @@ import com.krickbuzz.live.service.DeliveryService;
 import com.krickbuzz.live.service.MatchNotFoundException;
 import jakarta.annotation.PreDestroy;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -18,6 +19,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.HashSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Subscribers at the same cursor share a database read and serialized payloads. */
 @Component
 public class DeliverySocketHandler extends TextWebSocketHandler {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DeliverySocketHandler.class);
     private final DeliveryService deliveries;
     private final ObjectMapper json;
     private final ConcurrentHashMap<String, Subscriber> subscribers = new ConcurrentHashMap<>();
@@ -45,16 +49,35 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
             if (id == null || id.isBlank() || since < 0) throw new IllegalArgumentException();
             var match = deliveries.resolve(id);
             subscribers.put(session.getId(), new Subscriber(session, match, since));
+            workers.submit(() -> reconcile(match));
         } catch (IllegalArgumentException | MatchNotFoundException ex) {
             session.close(CloseStatus.BAD_DATA);
         }
     }
 
-    @Scheduled(fixedDelay = 200)
+    /** Periodic database reconciliation also covers missed Redis notifications. */
+    @Scheduled(fixedDelay = 1000)
     public void dispatch() {
+        var matches = new HashSet<DeliveryService.MatchRef>();
+        subscribers.values().forEach(s -> matches.add(s.match));
+        matches.forEach(this::reconcile);
+    }
+
+    private void reconcile(DeliveryService.MatchRef match) {
+        try { dispatchThrough(match.id(), deliveries.latestSequence(match)); }
+        catch (RuntimeException ignored) { /* Retry on the next reconciliation. */ }
+    }
+
+    @EventListener
+    public void onSignal(DeliverySignalPublisher.LocalDeliverySignal signal) {
+        log.debug("Delivery wake-up match={} sequence={}", signal.matchId(), signal.sequence());
+        workers.submit(() -> dispatchThrough(signal.matchId(), signal.sequence()));
+    }
+
+    private void dispatchThrough(UUID matchId, long head) {
         Map<Cursor, List<Subscriber>> groups = new HashMap<>();
         subscribers.forEach((id, subscriber) -> {
-            if (subscriber.busy.compareAndSet(false, true)) {
+            if (subscriber.match.id().equals(matchId) && subscriber.cursor < head && subscriber.busy.compareAndSet(false, true)) {
                 groups.computeIfAbsent(new Cursor(subscriber.match, subscriber.cursor), ignored -> new ArrayList<>())
                         .add(subscriber);
             }
@@ -62,16 +85,19 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
         groups.forEach((cursor, group) -> workers.submit(() -> {
             try {
                 List<DeliveryDto> balls = deliveries.readAfter(cursor.match(), cursor.sequence());
+                if (log.isDebugEnabled() && !balls.isEmpty())
+                    log.debug("Dispatch sequence={} subscribers={} ageMs={}", balls.getLast().sequence(), group.size(),
+                            java.time.Duration.between(balls.getLast().createdAt(), java.time.Instant.now()).toMillis());
                 List<TextMessage> messages = new ArrayList<>(balls.size());
                 for (DeliveryDto ball : balls) messages.add(new TextMessage(json.writeValueAsString(ball)));
-                for (Subscriber subscriber : group) workers.submit(() -> send(subscriber, balls, messages));
+                for (Subscriber subscriber : group) workers.submit(() -> send(subscriber, balls, messages, head));
             } catch (Exception ex) {
                 group.forEach(this::fail);
             }
         }));
     }
 
-    private void send(Subscriber subscriber, List<DeliveryDto> balls, List<TextMessage> messages) {
+    private void send(Subscriber subscriber, List<DeliveryDto> balls, List<TextMessage> messages, long head) {
         try {
             if (!subscriber.session.isOpen()) return;
             for (int i = 0; i < balls.size(); i++) {
@@ -82,6 +108,8 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
             fail(subscriber);
         } finally {
             subscriber.busy.set(false);
+            if (!balls.isEmpty() && subscriber.cursor < head && subscriber.session.isOpen())
+                workers.submit(() -> dispatchThrough(subscriber.match.id(), head));
         }
     }
 

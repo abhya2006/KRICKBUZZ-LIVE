@@ -65,6 +65,7 @@ The simulator runs one demo match in repeated two-innings cycles. The deployment
 
 - [API reference](docs/API.md)
 - [Architecture](ARCHITECTURE.md)
+- [Redis and low-latency stream setup](docs/REDIS_STREAM.md)
 - [20-minute walkthrough](docs/WALKTHROUGH.md)
 - [Environment examples](.env.example) and [deployment example](.env.production.example)
 

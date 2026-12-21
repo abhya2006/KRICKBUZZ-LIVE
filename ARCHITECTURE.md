@@ -24,6 +24,8 @@ Matches own ordered balls, predictions and chat messages. Users own predictions 
 
 Each subscriber carries a sequence cursor. Subscribers at the same match and cursor share a database read and serialized messages. Each connection sends its messages independently and advances its cursor after each send. Reconnecting clients provide their last received sequence. New viewers first load the latest 60 balls, then connect from the snapshot's latest sequence to catch any intervening deliveries. Live and replay use the same database log.
 
+Committed delivery events wake local WebSocket handlers immediately and are published to Redis Pub/Sub for other application instances. The handlers read every delivery after each client's sequence from PostgreSQL. A one-second PostgreSQL reconciliation recovers from missed Redis Pub/Sub notifications. Redis contains no ball history and has no authority over delivery order. Scorecards are cached by match and sequence for ten seconds, so a new delivery naturally gets a new cache key.
+
 ## Cricket calculations
 
 Wides and no-balls add runs without increasing the legal-ball count. Overs use legal balls divided by six and the remainder. Run rate uses runs per six legal balls. The simulator repeats two-innings cycles with continuing sequence numbers.
@@ -34,6 +36,6 @@ Commentary jobs are processed separately from delivery generation. Ask the Match
 
 ## Trade-offs and current limitations
 
-The hub groups subscribers by match and cursor for polling. Database work still grows with the number of distinct cursors and application instances. A shared event bus could reduce polling across instances. The current benchmark covers 50 local clients, with no production capacity guarantee.
+The hub groups subscribers by match and cursor for replay. Database work still grows with the number of distinct cursors. The saved local benchmark connects 50 WebSocket clients across two application instances and checks ordered delivery and reconnect replay. This is a correctness and latency smoke test, not evidence of capacity for millions of fans. Render's free Key Value currently allows 50 simultaneous Redis connections and is intended for prototypes. A production deployment needs appropriately sized compute, Redis-compatible capacity, Postgres connection planning and load tests.
 
 Account and role workflows, prediction submission, chat posting and moderation remain incomplete. The demo is not ready for public production use. Live Gemini behavior requires a configured API key.

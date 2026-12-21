@@ -4,7 +4,7 @@ import { getScorecard, type Scorecard } from '../api/scorecard';
 import type { CricketMatch } from '../api/matches';
 import { InningsCharts } from './InningsCharts';
 
-export function MatchScorecard({ match }: { match: CricketMatch }) {
+export function MatchScorecard({ match, sequence }: { match: CricketMatch; sequence?: number }) {
   const [card, setCard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState(false);
@@ -18,12 +18,12 @@ export function MatchScorecard({ match }: { match: CricketMatch }) {
       } catch {
         if (!controller.signal.aborted) setError(true);
       } finally {
-      if (!controller.signal.aborted) timer = window.setTimeout(() => void refresh(), 2500);
+        if (!controller.signal.aborted) timer = window.setTimeout(() => void refresh(), 15000);
       }
     };
     void refresh();
     return () => { controller.abort(); if (timer !== undefined) window.clearTimeout(timer); };
-  }, [match.id]);
+  }, [match.id, sequence]);
 
   const innings = card?.innings.find(item => item.number === selected) ?? card?.innings.at(-1);
   const team = (number: number) => number === 1 ? match.homeTeam : match.awayTeam;

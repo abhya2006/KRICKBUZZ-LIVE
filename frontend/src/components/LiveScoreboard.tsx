@@ -70,7 +70,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
       </div>
     </div>
     <WinProbability key={match.id} matchId={match.id} />
-    <MatchScorecard match={match} />
+    <MatchScorecard match={match} sequence={latest?.sequence} />
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       <section className="surface p-5 sm:p-7" aria-label="Ball-by-ball commentary">
         <div className="flex items-center justify-between gap-3">

@@ -5,6 +5,7 @@ import com.krickbuzz.live.repository.BallRepository;
 import com.krickbuzz.live.service.DeliveryService;
 import com.krickbuzz.live.service.ScorecardCalculator;
 import com.krickbuzz.live.service.PlayerRoster;
+import com.krickbuzz.live.service.ScorecardCache;
 import com.krickbuzz.live.engine.PlayerRotation;
 import com.krickbuzz.live.engine.ScoreState;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +20,13 @@ public class ScorecardController {
     private final DeliveryService deliveries;
     private final BallRepository balls;
     private final PlayerRoster roster;
+    private final ScorecardCache cache;
 
-    public ScorecardController(DeliveryService deliveries, BallRepository balls, PlayerRoster roster) {
+    public ScorecardController(DeliveryService deliveries, BallRepository balls, PlayerRoster roster, ScorecardCache cache) {
         this.deliveries = deliveries;
         this.balls = balls;
         this.roster = roster;
+        this.cache = cache;
     }
 
     @GetMapping("/api/matches/{id}/scorecard")
@@ -32,6 +35,10 @@ public class ScorecardController {
         var match = deliveries.resolve(id);
         var last = balls.findTopByMatchIdOrderBySequenceNumberDesc(match.id()).orElse(null);
         if (last == null) return new ScorecardDto(0, 0, List.of(), null);
+        return cache.getOrCompute(match.id(), last.getSequenceNumber(), () -> calculate(match, last));
+    }
+
+    private ScorecardDto calculate(DeliveryService.MatchRef match, com.krickbuzz.live.entity.Ball last) {
         var card = ScorecardCalculator.calculate(last.getCycleNumber(), last.getSequenceNumber(),
                 balls.findByMatchIdAndCycleNumberAndSequenceNumberLessThanEqualOrderBySequenceNumberAsc(
                         match.id(), last.getCycleNumber(), last.getSequenceNumber()));

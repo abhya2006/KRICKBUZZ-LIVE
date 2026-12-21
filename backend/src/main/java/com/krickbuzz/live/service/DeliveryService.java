@@ -11,6 +11,8 @@ import com.krickbuzz.live.entity.Match;
 import com.krickbuzz.live.entity.MatchStatus;
 import com.krickbuzz.live.repository.BallRepository;
 import com.krickbuzz.live.repository.MatchRepository;
+import com.krickbuzz.live.stream.DeliverySignal;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,14 +29,16 @@ public class DeliveryService {
     private final PredictionService predictions;
     private final CommentaryStore commentary;
     private final PlayerRoster roster;
+    private final ApplicationEventPublisher events;
 
-    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary, PlayerRoster roster) {
+    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary, PlayerRoster roster, ApplicationEventPublisher events) {
         this.matches = matches;
         this.balls = balls;
         this.generator = generator;
         this.predictions = predictions;
         this.commentary = commentary;
         this.roster = roster;
+        this.events = events;
     }
 
     @Transactional
@@ -75,6 +79,7 @@ public class DeliveryService {
             match.setStartedAt(Instant.now());
         }
         balls.saveAndFlush(ball);
+        events.publishEvent(new DeliverySignal(match.getId(), ball.getSequenceNumber()));
         commentary.enqueue(ball.getId());
         ScoreState next = ScoreState.beforeNext(ball);
         if (next.cycle() != after.cycle() || next.innings() != after.innings() || next.nextOver() != ball.getOverNumber()) {

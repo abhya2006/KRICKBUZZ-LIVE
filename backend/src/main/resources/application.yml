@@ -22,6 +22,14 @@ spring:
       minimum-idle: 2
       connection-timeout: 30000
 
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+      connect-timeout: 500ms
+      timeout: 500ms
+      repositories:
+        enabled: false
+
   jpa:
     open-in-view: false
     hibernate:
@@ -45,6 +53,10 @@ server:
     include-message: always
 
 app:
+  redis:
+    enabled: ${REDIS_ENABLED:false}
+  simulator:
+    enabled: ${SIMULATOR_ENABLED:true}
   broadcast:
     youtube-video-id: ${LIVE_YOUTUBE_VIDEO_ID:}
   gemini:

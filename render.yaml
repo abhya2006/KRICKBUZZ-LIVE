@@ -1,4 +1,9 @@
 services:
+  - type: keyvalue
+    name: krickbuzz-redis
+    plan: free
+    region: oregon
+    maxmemoryPolicy: allkeys-lru
   - type: web
     name: krickbuzz-api
     runtime: docker
@@ -20,6 +25,13 @@ services:
         fromDatabase:
           name: krickbuzz-db
           property: password
+      - key: REDIS_URL
+        fromService:
+          name: krickbuzz-redis
+          type: keyvalue
+          property: connectionString
+      - key: REDIS_ENABLED
+        value: "true"
 databases:
   - name: krickbuzz-db
     databaseName: krickbuzz

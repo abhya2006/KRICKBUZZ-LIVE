@@ -16,6 +16,9 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -46,22 +49,36 @@ public class ChatSocketHandler extends TextWebSocketHandler {
 
     @Scheduled(fixedDelay = 1000)
     public void dispatch() {
+        Map<UUID, List<Subscriber>> groups = new HashMap<>();
         subscribers.forEach((id, subscriber) -> {
-            if (!subscriber.busy.compareAndSet(false, true)) return;
+            if (subscriber.busy.compareAndSet(false, true))
+                groups.computeIfAbsent(subscriber.matchId, ignored -> new ArrayList<>()).add(subscriber);
+        });
+        groups.forEach((matchId, group) -> {
             workers.submit(() -> {
                 try {
-                    if (!subscriber.session.isOpen()) { subscribers.remove(id, subscriber); return; }
-                    var current = chat.recent(subscriber.matchId);
-                    if (!current.equals(subscriber.last)) {
-                        subscriber.session.sendMessage(new TextMessage(json.writeValueAsString(current)));
-                        subscriber.last = current;
+                    var current = chat.recent(matchId);
+                    String payload = null;
+                    for (Subscriber subscriber : group) {
+                        try {
+                            if (!subscriber.session.isOpen()) { subscribers.remove(subscriber.session.getId(), subscriber); continue; }
+                            if (!current.equals(subscriber.last)) {
+                                if (payload == null) payload = json.writeValueAsString(current);
+                                subscriber.session.sendMessage(new TextMessage(payload));
+                                subscriber.last = current;
+                            }
+                        } catch (Exception ex) { fail(subscriber); }
                     }
                 } catch (Exception ex) {
-                    subscribers.remove(id, subscriber);
-                    try { subscriber.session.close(CloseStatus.SERVER_ERROR); } catch (IOException ignored) { }
-                } finally { subscriber.busy.set(false); }
+                    group.forEach(this::fail);
+                } finally { group.forEach(s -> s.busy.set(false)); }
             });
         });
+    }
+
+    private void fail(Subscriber subscriber) {
+        subscribers.remove(subscriber.session.getId(), subscriber);
+        try { subscriber.session.close(CloseStatus.SERVER_ERROR); } catch (IOException ignored) { }
     }
 
     @Override
