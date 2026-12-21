@@ -1,0 +1,112 @@
+package com.krickbuzz.live.service;
+
+import com.krickbuzz.live.ai.CommentaryStore;
+import com.krickbuzz.live.dto.DeliveryDto;
+import com.krickbuzz.live.engine.BallGenerator;
+import com.krickbuzz.live.engine.DeliveryOutcome;
+import com.krickbuzz.live.engine.ScoreState;
+import com.krickbuzz.live.entity.Ball;
+import com.krickbuzz.live.entity.Match;
+import com.krickbuzz.live.entity.MatchStatus;
+import com.krickbuzz.live.repository.BallRepository;
+import com.krickbuzz.live.repository.MatchRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class DeliveryService {
+    private final MatchRepository matches;
+    private final BallRepository balls;
+    private final BallGenerator generator;
+    private final PredictionService predictions;
+    private final CommentaryStore commentary;
+
+    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary) {
+        this.matches = matches;
+        this.balls = balls;
+        this.generator = generator;
+        this.predictions = predictions;
+        this.commentary = commentary;
+    }
+
+    @Transactional
+    public DeliveryDto simulateDemo() {
+        // The match row lock serializes writers across application instances.
+        Match match = matches.findForSimulation("demo").orElseThrow(() -> new MatchNotFoundException("demo"));
+        Ball previous = balls.findTopByMatchIdOrderBySequenceNumberDesc(match.getId()).orElse(null);
+        ScoreState before = ScoreState.beforeNext(previous);
+        DeliveryOutcome outcome = generator.next();
+        ScoreState after = before.apply(outcome);
+        Ball ball = new Ball();
+        ball.setMatch(match);
+        ball.setSequenceNumber(previous == null ? 1L : previous.getSequenceNumber() + 1);
+        ball.setCycleNumber(after.cycle());
+        ball.setInnings(after.innings());
+        ball.setOverNumber(before.nextOver());
+        ball.setBallNumber(before.nextBall());
+        ball.setLegal(outcome.legal());
+        ball.setRuns(outcome.runs());
+        ball.setExtras(outcome.extras());
+        ball.setExtraType(outcome.extraType());
+        ball.setIsWicket(outcome.wicket());
+        ball.setDismissalType(outcome.dismissal());
+        String battingTeam = after.innings() == 1 ? match.getHomeTeam() : match.getAwayTeam();
+        String bowlingTeam = after.innings() == 1 ? match.getAwayTeam() : match.getHomeTeam();
+        ball.setBatsmanName(battingTeam + " batter " + Math.min(before.wickets() + 1, 11));
+        ball.setBowlerName(bowlingTeam + " bowler " + ((before.nextOver() - 1) % 5 + 1));
+        if (outcome.wicket()) ball.setDismissedPlayer(ball.getBatsmanName());
+        ball.setInningsRuns(after.runs());
+        ball.setInningsWickets(after.wickets());
+        ball.setLegalBalls(after.legalBalls());
+        ball.setTargetRuns(after.target());
+        ball.setCommentary(commentary(outcome));
+        if (match.getStatus() != MatchStatus.LIVE) {
+            match.setStatus(MatchStatus.LIVE);
+            match.setStartedAt(Instant.now());
+        }
+        balls.saveAndFlush(ball);
+        commentary.enqueue(ball.getId());
+        ScoreState next = ScoreState.beforeNext(ball);
+        if (next.cycle() != after.cycle() || next.innings() != after.innings() || next.nextOver() != ball.getOverNumber()) {
+            predictions.settleCompleted(match.getId(), ball);
+        }
+        return DeliveryDto.from(ball, "demo");
+    }
+
+    @Transactional(readOnly = true)
+    public MatchRef resolve(String id) {
+        Match match = matches.findByPublicId(id).orElseGet(() -> {
+            try {
+                return matches.findById(UUID.fromString(id)).orElseThrow(() -> new MatchNotFoundException(id));
+            } catch (IllegalArgumentException ex) {
+                throw new MatchNotFoundException(id);
+            }
+        });
+        return new MatchRef(match.getId(), match.getPublicId() != null ? match.getPublicId() : match.getId().toString());
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeliveryDto> readAfter(MatchRef match, long since) {
+        return balls.findByMatchIdAndSequenceNumberGreaterThanOrderBySequenceNumberAsc(
+                match.id(), since, PageRequest.of(0, 200)).stream()
+                .map(ball -> DeliveryDto.from(ball, match.publicId())).toList();
+    }
+
+    private String commentary(DeliveryOutcome outcome) {
+        if (outcome.wicket()) return "Wicket! " + outcome.dismissal();
+        if (outcome.extraType() != null) return outcome.extraType() + " called";
+        return switch (outcome.runs()) {
+            case 0 -> "Dot ball";
+            case 4 -> "Boundary for four";
+            case 6 -> "Six runs";
+            default -> outcome.runs() + " run" + (outcome.runs() == 1 ? "" : "s");
+        };
+    }
+
+    public record MatchRef(UUID id, String publicId) {}
+}

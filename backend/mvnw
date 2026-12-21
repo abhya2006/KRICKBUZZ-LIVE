@@ -1,0 +1,22 @@
+#!/bin/sh
+# Download the Maven distribution specified by the Windows wrapper when needed.
+set -eu
+base_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+distribution_url=$(sed -n 's/^distributionUrl=//p' "$base_dir/.mvn/wrapper/maven-wrapper.properties" | tr -d '\r')
+archive_name=${distribution_url##*/}
+distribution_name=${archive_name%-bin.zip}
+cache_dir=${MAVEN_USER_HOME:-"$HOME/.m2"}/wrapper/dists/$distribution_name
+maven_dir=$cache_dir/$distribution_name
+if [ ! -x "$maven_dir/bin/mvn" ]; then
+  mkdir -p "$cache_dir"
+  temporary_dir=$(mktemp -d)
+  trap 'rm -rf "$temporary_dir"' EXIT HUP INT TERM
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$distribution_url" -o "$temporary_dir/$archive_name"
+  else
+    wget -q "$distribution_url" -O "$temporary_dir/$archive_name"
+  fi
+  unzip -q "$temporary_dir/$archive_name" -d "$temporary_dir"
+  mv "$temporary_dir/$distribution_name" "$maven_dir"
+fi
+exec "$maven_dir/bin/mvn" -f "$base_dir/pom.xml" "$@"

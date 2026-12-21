@@ -1,0 +1,56 @@
+/**
+ * Central API configuration.
+ * Every request to the Spring Boot backend goes through `apiFetch` so the
+ * base URL, headers and error handling live in one place.
+ */
+
+export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+
+  constructor(status: number, message: string, body: unknown = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+export interface ApiFetchOptions extends Omit<RequestInit, 'body'> {
+  /** Plain object (sent as JSON) or a ready-to-send BodyInit. */
+  body?: unknown;
+}
+
+/** Thin wrapper around fetch that builds a full API URL and throws ApiError on failure. */
+export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
+  const { body, headers, ...rest } = options;
+  const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+
+  const isJsonBody = body !== undefined && body !== null && typeof body === 'object' && !(body instanceof FormData);
+
+  const response = await fetch(url, {
+    ...rest,
+    headers: {
+      Accept: 'application/json',
+      ...(isJsonBody ? { 'Content-Type': 'application/json' } : {}),
+      ...headers,
+    },
+    body: body === undefined || body === null ? undefined : isJsonBody ? JSON.stringify(body) : (body as BodyInit),
+  });
+
+  const contentType = response.headers.get('content-type') ?? '';
+  const isJson = contentType.includes('application/json');
+  const parsed: unknown = isJson ? await response.json().catch(() => null) : await response.text().catch(() => '');
+
+  if (!response.ok) {
+    const message =
+      parsed !== null && typeof parsed === 'object' && 'message' in parsed && typeof parsed.message === 'string' && parsed.message
+        ? parsed.message
+        : `Request failed with status ${response.status}`;
+    throw new ApiError(response.status, message, parsed);
+  }
+
+  return parsed as T;
+}

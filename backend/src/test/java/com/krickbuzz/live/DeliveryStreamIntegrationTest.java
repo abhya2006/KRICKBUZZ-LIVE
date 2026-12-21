@@ -1,0 +1,253 @@
+package com.krickbuzz.live;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.krickbuzz.live.engine.BallGenerator;
+import com.krickbuzz.live.ai.MatchFactsService;
+import com.krickbuzz.live.ai.CommentaryStore;
+import com.krickbuzz.live.engine.DeliveryOutcome;
+import com.krickbuzz.live.entity.DismissalType;
+import com.krickbuzz.live.entity.ExtraType;
+import com.krickbuzz.live.entity.Prediction;
+import com.krickbuzz.live.entity.ChatMessage;
+import com.krickbuzz.live.entity.PredictionType;
+import com.krickbuzz.live.entity.User;
+import com.krickbuzz.live.repository.MatchRepository;
+import com.krickbuzz.live.repository.PredictionRepository;
+import com.krickbuzz.live.repository.UserRepository;
+import com.krickbuzz.live.repository.ChatMessageRepository;
+import com.krickbuzz.live.service.DeliveryService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Run only against a fresh disposable PostgreSQL database. */
+@EnabledIfEnvironmentVariable(named = "RUN_ENGINE_INTEGRATION", matches = "true")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"app.simulator.enabled=false", "app.gemini.api-key="})
+class DeliveryStreamIntegrationTest {
+    @LocalServerPort int port;
+    @Autowired DeliveryService deliveries;
+    @Autowired ObjectMapper json;
+    @Autowired MatchRepository matches;
+    @Autowired PredictionRepository predictions;
+    @Autowired UserRepository users;
+    @Autowired ChatMessageRepository messages;
+    @Autowired MatchFactsService matchFacts;
+    @Autowired CommentaryStore commentary;
+
+    @TestConfiguration
+    static class Outcomes {
+        @Bean @Primary
+        BallGenerator deterministicGenerator() {
+            return new BallGenerator() {
+                final AtomicInteger index = new AtomicInteger();
+                final List<DeliveryOutcome> outcomes = List.of(
+                        new DeliveryOutcome(0, 1, ExtraType.WIDE, null),
+                        new DeliveryOutcome(2, 1, ExtraType.NO_BALL, null),
+                        new DeliveryOutcome(4, 0, null, null),
+                        new DeliveryOutcome(0, 0, null, DismissalType.CAUGHT),
+                        new DeliveryOutcome(2, 0, null, null));
+                @Override public DeliveryOutcome next() { return outcomes.get(index.getAndIncrement() % outcomes.size()); }
+            };
+        }
+    }
+
+    @Test
+    void concurrentWritersAndClientsReplayWithoutGaps() throws Exception {
+        assertTrue(deliveries.readAfter(deliveries.resolve("demo"), 0).isEmpty(), "Use a fresh disposable database");
+        User fan = new User();
+        fan.setUsername("prediction-fixture");
+        fan.setEmail("prediction-fixture@example.test");
+        fan.setPasswordHash("test-fixture");
+        fan = users.saveAndFlush(fan);
+        var match = matches.findByPublicId("demo").orElseThrow();
+        predictions.saveAndFlush(prediction(fan, match));
+        User savedFan = fan;
+        assertThrows(DataIntegrityViolationException.class, () -> predictions.saveAndFlush(prediction(savedFan, match)));
+        HttpClient client = HttpClient.newHttpClient();
+        Listener first = new Listener();
+        Listener second = new Listener();
+        WebSocket a = connect(client, first, 0);
+        WebSocket b = connect(client, second, 0);
+        try {
+            try (ExecutorService writers = Executors.newFixedThreadPool(5)) {
+                List<Future<?>> tasks = new ArrayList<>();
+                for (int i = 0; i < 5; i++) tasks.add(writers.submit(deliveries::simulateDemo));
+                for (Future<?> task : tasks) task.get(15, TimeUnit.SECONDS);
+            }
+            List<JsonNode> one = first.take(5);
+            List<JsonNode> two = second.take(5);
+            assertSequences(one, 1, 5);
+            assertSequences(two, 1, 5);
+            JsonNode fifth = one.get(4);
+            assertEquals(10, fifth.path("inningsRuns").asInt());
+            assertEquals(1, fifth.path("inningsWickets").asInt());
+            assertEquals(3, fifth.path("legalBalls").asInt());
+            assertEquals("0.3", fifth.path("overs").asText());
+            assertEquals(20.0, fifth.path("runRate").asDouble());
+            b.sendClose(WebSocket.NORMAL_CLOSURE, "reconnect").join();
+            deliveries.simulateDemo();
+            deliveries.simulateDemo();
+            Listener resumed = new Listener();
+            WebSocket c = connect(client, resumed, 3);
+            try {
+                assertSequences(resumed.take(4), 4, 7);
+                deliveries.simulateDemo();
+                assertSequences(resumed.take(1), 8, 8);
+                assertSequences(first.take(3), 6, 8);
+                var response = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+                        + "/api/matches/demo/balls?since=3")).GET().build(), HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, response.statusCode());
+                JsonNode body = json.readTree(response.body());
+                assertEquals(5, body.size());
+                assertEquals(4, body.get(0).path("sequence").asInt());
+                assertEquals(8, body.get(4).path("sequence").asInt());
+                deliveries.simulateDemo();
+                deliveries.simulateDemo();
+                var leaders = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+                        + "/api/matches/demo/leaderboard")).GET().build(), HttpResponse.BodyHandlers.ofString());
+                JsonNode leaderboard = json.readTree(leaders.body());
+                assertEquals(200, leaders.statusCode());
+                assertEquals(10, leaderboard.get(0).path("points").asInt());
+                assertEquals(1, leaderboard.get(0).path("correctPredictions").asInt());
+                assertEquals(1, leaderboard.get(0).path("rank").asInt());
+                var facts = matchFacts.verified(match.getId(), "Who is the top scorer and what are the runs, wickets, overs and run rate?");
+                assertTrue(facts.values().keySet().containsAll(List.of("TOP_SCORER", "RUNS", "WICKETS", "OVERS", "RUN_RATE")));
+                assertEquals(10, commentary.recent(match.getId()).size());
+                assertEquals("UNAVAILABLE", commentary.recent(match.getId()).getFirst().status());
+                var job = commentary.claim();
+                assertNotNull(job);
+                assertTrue(job.facts().keySet().containsAll(List.of("BOWLER", "BATTER", "OUTCOME")));
+                commentary.failed(job);
+                var askRequest = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/matches/demo/ask"))
+                        .header("Content-Type", "application/json");
+                var unavailable = client.send(askRequest.POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"question\":\"What is the run rate?\"}")).build(), HttpResponse.BodyHandlers.ofString());
+                assertEquals(503, unavailable.statusCode());
+                var invalid = client.send(askRequest.POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"question\":\"\"}")).build(), HttpResponse.BodyHandlers.ofString());
+                assertEquals(400, invalid.statusCode());
+                Listener chatOne = new Listener();
+                Listener chatTwo = new Listener();
+                URI chatUri = URI.create("ws://127.0.0.1:" + port + "/ws/chat?matchId=demo");
+                WebSocket chatA = client.newWebSocketBuilder().buildAsync(chatUri, chatOne).join();
+                WebSocket chatB = client.newWebSocketBuilder().buildAsync(chatUri, chatTwo).join();
+                try {
+                    assertEquals(0, chatOne.take(1).get(0).size());
+                    assertEquals(0, chatTwo.take(1).get(0).size());
+                    ChatMessage message = new ChatMessage();
+                    message.setUser(fan);
+                    message.setMatch(match);
+                    message.setContent("Great over");
+                    messages.saveAndFlush(message);
+                    assertEquals("Great over", chatOne.take(1).get(0).get(0).path("content").asText());
+                    assertEquals("Great over", chatTwo.take(1).get(0).get(0).path("content").asText());
+                } finally {
+                    chatA.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+                    chatB.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+                }
+                benchmarkFiftyClients(client, 10);
+            } finally { c.sendClose(WebSocket.NORMAL_CLOSURE, "done").join(); }
+        } finally {
+            a.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+            if (!b.isOutputClosed()) b.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+        }
+    }
+
+    private void benchmarkFiftyClients(HttpClient client, long cursor) throws Exception {
+        List<Listener> listeners = new ArrayList<>();
+        List<CompletableFuture<WebSocket>> pending = new ArrayList<>();
+        List<WebSocket> sockets = new ArrayList<>();
+        try {
+            for (int i = 0; i < 50; i++) {
+                Listener listener = new Listener();
+                listeners.add(listener);
+                pending.add(client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(20))
+                        .buildAsync(URI.create("ws://127.0.0.1:" + port + "/ws?matchId=demo&since=" + cursor), listener));
+            }
+            for (var future : pending) sockets.add(future.get(30, TimeUnit.SECONDS));
+            long started = System.nanoTime();
+            long expected = deliveries.simulateDemo().sequence();
+            long[] elapsed = new long[50];
+            for (int i = 0; i < 50; i++) {
+                assertEquals(expected, listeners.get(i).take(1).getFirst().path("sequence").asLong());
+                elapsed[i] = TimeUnit.NANOSECONDS.toMillis(listeners.get(i).lastReceivedNanos - started);
+            }
+            java.util.Arrays.sort(elapsed);
+            System.out.printf("50-client local delivery completion: p50=%dms p95=%dms max=%dms (includes simulation and collection)%n",
+                    elapsed[24], elapsed[47], elapsed[49]);
+        } finally {
+            for (var socket : sockets) socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+            for (var future : pending) if (!future.isDone()) future.cancel(true);
+        }
+    }
+
+    private Prediction prediction(User user, com.krickbuzz.live.entity.Match match) {
+        Prediction prediction = new Prediction();
+        prediction.setUser(user);
+        prediction.setMatch(match);
+        prediction.setType(PredictionType.OVER_RUNS);
+        prediction.setPredictionValue("HIGH");
+        prediction.setCycleNumber(1);
+        prediction.setInningsNumber(1);
+        prediction.setOverNumber(1);
+        return prediction;
+    }
+
+    private WebSocket connect(HttpClient client, Listener listener, long since) {
+        return client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10))
+                .buildAsync(URI.create("ws://127.0.0.1:" + port + "/ws?matchId=demo&since=" + since), listener).join();
+    }
+
+    private void assertSequences(List<JsonNode> events, int start, int end) {
+        assertEquals(end - start + 1, events.size());
+        for (int i = 0; i < events.size(); i++) assertEquals(start + i, events.get(i).path("sequence").asInt());
+    }
+
+    class Listener implements WebSocket.Listener {
+        final BlockingQueue<JsonNode> messages = new LinkedBlockingQueue<>();
+        final StringBuilder buffer = new StringBuilder();
+        volatile long lastReceivedNanos;
+        @Override public void onOpen(WebSocket socket) { socket.request(1); }
+        @Override public CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
+            buffer.append(data);
+            if (last) {
+                lastReceivedNanos = System.nanoTime();
+                try { messages.add(json.readTree(buffer.toString())); }
+                catch (Exception ex) { throw new CompletionException(ex); }
+                buffer.setLength(0);
+            }
+            socket.request(1);
+            return null;
+        }
+        List<JsonNode> take(int count) throws InterruptedException {
+            List<JsonNode> result = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                JsonNode event = messages.poll(15, TimeUnit.SECONDS);
+                assertNotNull(event, "Timed out waiting for delivery " + i);
+                result.add(event);
+            }
+            return result;
+        }
+    }
+}

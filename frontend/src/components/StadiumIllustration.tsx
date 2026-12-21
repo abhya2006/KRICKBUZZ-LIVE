@@ -1,0 +1,43 @@
+/** A decorative, illustrated floodlit cricket ground for the dashboard preview. */
+export function StadiumIllustration() {
+  return (
+    <svg viewBox="0 0 560 190" preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="stadium-sky" x2="0" y2="1">
+          <stop stopColor="#07172b" />
+          <stop offset="1" stopColor="#17433e" />
+        </linearGradient>
+        <linearGradient id="stadium-grass" x2="0" y2="1">
+          <stop stopColor="#276b51" />
+          <stop offset="1" stopColor="#092b27" />
+        </linearGradient>
+        <radialGradient id="stadium-glow">
+          <stop stopColor="#baffdf" stopOpacity=".8" />
+          <stop offset="1" stopColor="#5dffbd" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <path fill="url(#stadium-sky)" d="M0 0h560v190H0z" />
+      <path d="M0 87Q280 22 560 87v50Q280 80 0 137z" fill="#101f30" />
+      <path d="M0 94Q280 35 560 94M0 106Q280 48 560 106M0 119Q280 62 560 119" fill="none" stroke="#406477" strokeWidth="2" />
+      <g fill="#7aa89e" opacity=".55">
+        {Array.from({ length: 84 }, (_, i) => {
+          const x = i * 7;
+          const curve = 34 * Math.pow((x - 280) / 280, 2);
+          return <circle key={i} cx={x} cy={66 + curve + (i % 3) * 5} r="1.2" />;
+        })}
+      </g>
+      <ellipse cx="280" cy="163" rx="365" ry="60" fill="url(#stadium-grass)" stroke="#55947a" strokeWidth="1.5" />
+      <path d="M280 105L110 190h65zM280 105l40 85h62zM280 105l205 85h65z" fill="#75d39a" opacity=".12" />
+      <ellipse cx="280" cy="166" rx="230" ry="40" fill="none" stroke="#83c5a2" strokeOpacity=".5" />
+      <path d="M267 124h26l13 53h-52z" fill="#a6a16e" opacity=".8" />
+      {[48, 512].map((x) => (
+        <g key={x}>
+          <path d={`M${x - 3} 112l2-77h3l3 77`} fill="#263c49" stroke="#648080" />
+          <circle cx={x} cy="33" r="42" fill="url(#stadium-glow)" />
+          <rect x={x - 17} y="26" width="34" height="12" rx="3" fill="#b5ffe0" />
+          {[0, 1, 2, 3, 4].map((i) => <path key={i} d={`M${x - 13 + i * 6} 28v8`} stroke="#f3fff5" strokeWidth="3" />)}
+        </g>
+      ))}
+    </svg>
+  );
+}

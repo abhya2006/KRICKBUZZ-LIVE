@@ -1,0 +1,25 @@
+package com.krickbuzz.live.ai;
+
+import org.springframework.stereotype.Service;
+
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+public class AskService {
+    private final MatchFactsService facts;
+    private final GeminiClient gemini;
+    public AskService(MatchFactsService facts, GeminiClient gemini) { this.facts = facts; this.gemini = gemini; }
+
+    public String answer(UUID matchId, String question) {
+        var verified = facts.verified(matchId, question);
+        if (Integer.valueOf(0).equals(verified.cycle())) return "No deliveries are available for this match yet.";
+        if (verified.values().isEmpty()) return "No matching statistics are available for this question. Ask about the current innings' top scorer, runs, wickets, overs or run rate.";
+        var templates = gemini.templates("For each JSON field, write a short natural cricket answer about that field. " +
+                "Use the placeholder {VALUE} exactly once in each field. Use only simple connective words and " +
+                "the field's cricket label. Never write numbers, names or additional facts outside the placeholder.", verified.values());
+        String lines = verified.values().entrySet().stream().map(entry -> FactTemplate.renderStatistic(
+                templates.get(entry.getKey()), entry.getKey(), entry.getValue())).collect(Collectors.joining(" "));
+        return "Cycle " + verified.cycle() + ", innings " + verified.innings() + ": " + lines;
+    }
+}
