@@ -19,7 +19,7 @@ export function Login() {
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await apiFetch<AuthResponse>('/auth/login', { method: 'POST', body: { email: email.trim(), password } });
+      const result = await apiFetch<AuthResponse>('/auth/login', { method: 'POST', body: { email: email.trim().toLowerCase(), password } });
       signIn(result);
       navigate(result.user.role === 'ADMIN' ? (from ?? '/admin') : (from ?? '/matches/demo'), { replace: true });
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Login failed. Try again.'); }
@@ -39,8 +39,8 @@ export function Login() {
           <button type="button" className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
         </span>
       </label>
-      {error && <p role="alert" className="rounded-xl border border-red-400/25 bg-red-400/10 p-3 text-sm text-red-200">{error}</p>}
-      <button type="submit" className="btn-primary w-full !py-3.5 !text-base" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+      {error && <p role="alert" aria-live="polite" className="rounded-xl border border-red-400/25 bg-red-400/10 p-3 text-sm text-red-200">{error}</p>}
+      <button type="submit" className="btn-primary w-full !py-3.5 !text-base" disabled={busy}>{busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-night-950/30 border-t-night-950" aria-hidden="true" />Signing in…</> : 'Log in to your account'}</button>
     </form>
   </AuthShell>;
 }

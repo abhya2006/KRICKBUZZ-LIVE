@@ -8,14 +8,15 @@ import { MatchDetail } from './pages/MatchDetail';
 import { NotFound } from './pages/NotFound';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminPanel } from './pages/AdminPanel';
+import { GuestOnlyRoute } from './components/GuestOnlyRoute';
 
 export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
+        <Route path="/login" element={<GuestOnlyRoute><Login /></GuestOnlyRoute>} />
+        <Route path="/signup" element={<GuestOnlyRoute><Signup /></GuestOnlyRoute>} />
         <Route path="/match-centre" element={<MatchCentre />} />
         <Route path="/matches/:id" element={<MatchDetail />} />
         <Route path="/admin" element={<ProtectedRoute admin><AdminPanel /></ProtectedRoute>} />

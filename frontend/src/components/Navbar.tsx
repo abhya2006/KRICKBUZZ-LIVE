@@ -27,7 +27,10 @@ export function Navbar() {
         {user.role === 'ADMIN' && <NavLink to="/admin" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-flood-gold hover:bg-white/5 sm:inline">Admin</NavLink>}
         <span className="hidden max-w-28 truncate text-xs text-slate-300 sm:block">{user.name}</span>
         <button type="button" onClick={() => { signOut(); navigate('/'); }} className="btn-ghost !px-3 !py-2 text-xs">Log out</button>
-      </> : <NavLink to="/login" className="btn-ghost !px-3 !py-2 text-xs">Log in</NavLink>}
+      </> : <>
+        <NavLink to="/login" className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/5 hover:text-white">Log in</NavLink>
+        <NavLink to="/signup" className="btn-primary !px-3 !py-2 text-xs">Create account</NavLink>
+      </>}
       <button type="button" onClick={toggle} className="theme-toggle" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
         {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
       </button>
@@ -37,6 +40,6 @@ export function Navbar() {
       </button>
       </div>
     </div>
-    {open && <nav className="flex flex-col gap-1 border-t border-white/10 px-4 py-3 md:hidden" aria-label="Mobile">{nav}{user?.role === 'ADMIN' && <NavLink to="/admin" className="rounded-lg px-4 py-2 text-sm font-semibold text-flood-gold">Admin panel</NavLink>}{user && <button type="button" onClick={() => { signOut(); navigate('/'); }} className="rounded-lg px-4 py-2 text-left text-sm font-semibold text-slate-300">Log out · {user.name}</button>}</nav>}
+    {open && <nav className="flex flex-col gap-1 border-t border-white/10 px-4 py-3 md:hidden" aria-label="Mobile">{nav}{!user && <><NavLink to="/login" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-200">Log in to your account</NavLink><NavLink to="/signup" className="rounded-lg px-4 py-2 text-sm font-semibold text-pitch-300">Create a fan account</NavLink></>}{user?.role === 'ADMIN' && <NavLink to="/admin" className="rounded-lg px-4 py-2 text-sm font-semibold text-flood-gold">Admin panel</NavLink>}{user && <button type="button" onClick={() => { signOut(); navigate('/'); }} className="rounded-lg px-4 py-2 text-left text-sm font-semibold text-slate-300">Log out · {user.name}</button>}</nav>}
   </header>;
 }
