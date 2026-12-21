@@ -21,6 +21,10 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
     @Query("select m from Match m where m.publicId = :publicId")
     Optional<Match> findForSimulation(@Param("publicId") String publicId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Match m where m.id = :id")
+    Optional<Match> findForPrediction(@Param("id") UUID id);
+
     List<Match> findByStatusOrderByScheduledAtAsc(MatchStatus status);
 
     List<Match> findByStatusInOrderByScheduledAtAsc(Collection<MatchStatus> statuses);

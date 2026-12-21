@@ -5,15 +5,20 @@ The backend listens on port 8080 by default. The production Compose frontend pro
 | Method | Path | Response |
 | --- | --- | --- |
 | GET | `/api/health` | `{"status":"ok"}` |
+| POST | `/api/auth/signup` | Public. `{email,password,name}` → `{token,user:{id,name,email,role}}`; role is always `FAN` |
+| POST | `/api/auth/login` | Public. `{email,password}` → `{token,user:{id,name,email,role}}` |
 | GET | `/api/matches` | Match summaries |
 | GET | `/api/matches/{id}` | Match summary, or 404 |
 | GET | `/api/matches/{id}/balls?since=0` | `{"balls":[...]}` with up to 200 deliveries after `since`, ascending |
 | GET | `/api/matches/{id}/snapshot` | `{"balls":[...]}` with the latest 60 deliveries, newest first |
 | GET | `/api/matches/{id}/prediction-window` | Current locked and upcoming over, with estimated close time |
+| POST | `/api/matches/{id}/predictions` | Bearer token required. `{innings,over,bucket}` with `0-5`, `6-10`, or `11+` |
 | GET | `/api/matches/{id}/leaderboard` | Ranked users, points and correct prediction counts |
 | GET | `/api/matches/{id}/chat` | Latest 50 stored messages |
+| POST | `/api/matches/{id}/chat` | Bearer token required. `{text}`; 422 when blocked, 429 above limit, 503 when moderation is not configured |
 | GET | `/api/matches/{id}/commentary` | Latest 60 commentary job states and available lines |
 | POST | `/api/matches/{id}/ask` | Answer based on current innings statistics |
+| POST | `/api/matches/{id}/simulate` | ADMIN bearer token required; advances the `demo` simulator by one saved delivery |
 | POST | `/api/admin/ml/training-data` | Import and retrain the win probability model from historical chase snapshots |
 
 Ask accepts JSON `{"question":"Who is the top scorer?"}` and returns `{"answer":"..."}`. Supported topics include top scorer, runs, wickets, overs and run rate. Empty or oversized questions return 400. Missing Gemini configuration returns 503 for requests needing generated text. Provider or generated-text failures return 502. Questions without available matching statistics receive a data-unavailable response.
@@ -26,6 +31,6 @@ Connect to `/ws/chat?matchId=demo` for recent-message snapshots when stored mess
 
 The training endpoint expects multipart form field `file` and header `X-Training-Token`. Configure the same token as `ML_TRAINING_TOKEN` on the backend. Upload a CSV with `match_id,match_date,balls,runs,wickets,target,chase_won` columns. The server requires at least 10 completed matches, 40 unfinished T20 chase snapshots, and both chase outcomes. A successful upload replaces the active training set and returns the training match count and validation Brier score. See [training data format](MODEL_TRAINING.md).
 
-## Unavailable contracts
+Signup always creates FAN users. An operator account is created or promoted at backend startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`; those values never come from signup input. JWTs are signed with `JWT_SECRET` and expire according to `JWT_TTL`. Passwords are stored with BCrypt. The `demo` simulator endpoint and `/api/admin/**` endpoints require the ADMIN role.
 
-Signup, login, prediction submission and chat posting endpoints are not implemented. The account pages and write controls are previews. JWT and role authorization, chat posting limits and AI moderation remain outstanding. Do not expose the application as a complete production service until these requirements are implemented and independently verified.
+Prediction submission takes a pessimistic lock on the match row before checking the next open over. The unique database index rejects duplicate user predictions for a match cycle, innings and over. Chat rate limits use a PostgreSQL advisory lock and a sliding ten-second timestamp window so the limit also holds across API instances. Chat moderation calls Gemini and fails closed when no key is configured.

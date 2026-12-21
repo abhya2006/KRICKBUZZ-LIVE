@@ -1,21 +1,34 @@
 import { useEffect, useState } from 'react';
-import { Lock, Target, Trophy } from 'lucide-react';
-import { getLeaderboard, getPredictionWindow, type LeaderboardEntry, type PredictionWindow } from '../api/predictions';
+import { Link } from 'react-router-dom';
+import { Check, Lock, Target, Trophy } from 'lucide-react';
+import { getLeaderboard, getPredictionWindow, submitPrediction, type LeaderboardEntry, type PredictionWindow } from '../api/predictions';
+import { useAuth } from '../auth/AuthContext';
+
+const buckets = [
+  { value: '0-5', label: '0–5 runs' },
+  { value: '6-10', label: '6–10 runs' },
+  { value: '11+', label: '11+ runs' },
+] as const;
 
 export function PredictionPanel({ matchId, windowKey }: { matchId: string; windowKey: string }) {
   const [windowData, setWindowData] = useState<PredictionWindow | null>(null);
   const [leaders, setLeaders] = useState<LeaderboardEntry[]>([]);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now);
+  const [pending, setPending] = useState(false);
+  const [chosen, setChosen] = useState<{ key: string; bucket: string } | null>(null);
+  const [message, setMessage] = useState('');
+  const { user } = useAuth();
 
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([getPredictionWindow(matchId, controller.signal), getLeaderboard(matchId, controller.signal)])
-      .then(([windowResult, leaderboard]) => {
-        setWindowData(windowResult);
-        setLeaders(leaderboard);
-        setError(false);
-      }).catch(() => { if (!controller.signal.aborted) setError(true); });
+      .then(([nextWindow, leaderboard]) => {
+        const previousKey = windowData ? `${windowData.upcoming.cycle}-${windowData.upcoming.innings}-${windowData.upcoming.over}` : '';
+        const newKey = `${nextWindow.upcoming.cycle}-${nextWindow.upcoming.innings}-${nextWindow.upcoming.over}`;
+        if (previousKey && previousKey !== newKey) { setChosen(null); setMessage(''); }
+        setWindowData(nextWindow); setLeaders(leaderboard); setError('');
+      }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Prediction data is unavailable.'); });
     return () => controller.abort();
   }, [matchId, windowKey]);
 
@@ -24,30 +37,54 @@ export function PredictionPanel({ matchId, windowKey }: { matchId: string; windo
     return () => window.clearInterval(timer);
   }, []);
 
-  const seconds = windowData?.estimatedCloseAt
-    ? Math.max(0, Math.ceil((Date.parse(windowData.estimatedCloseAt) - now) / 1000)) : null;
+  const windowKeyValue = windowData ? `${windowData.upcoming.cycle}-${windowData.upcoming.innings}-${windowData.upcoming.over}` : '';
+  const seconds = windowData?.estimatedCloseAt ? Math.max(0, Math.ceil((Date.parse(windowData.estimatedCloseAt) - now) / 1000)) : null;
+  const locked = seconds === 0 && Boolean(windowData?.currentLocked);
+
+  const choose = async (bucket: typeof buckets[number]['value']) => {
+    if (!windowData || pending || locked || !user) return;
+    setPending(true); setMessage(''); setError('');
+    try {
+      await submitPrediction(matchId, { innings: windowData.upcoming.innings, over: windowData.upcoming.over, bucket });
+      setChosen({ key: windowKeyValue, bucket });
+      setMessage('Your prediction is saved and will lock automatically when the over begins.');
+      setLeaders(await getLeaderboard(matchId, new AbortController().signal));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save this prediction.');
+    } finally { setPending(false); }
+  };
+
   return <section className="mt-6 space-y-4" aria-label="Predictions and leaderboard">
     <div className="surface p-5 sm:p-8">
       <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Target size={20} className="text-pitch-400" /> Over predictions</h2>
-      {error ? <p className="mt-4 text-sm text-amber-300">Prediction data is temporarily unavailable.</p> : !windowData ? <p className="mt-4 text-slate-400">Loading prediction window…</p> : <>
-        {windowData.currentLocked && <p className="mt-4 flex items-center gap-2 text-sm text-slate-400"><Lock size={15} /> Cycle {windowData.currentLocked.cycle} · Innings {windowData.currentLocked.innings} · Over {windowData.currentLocked.over} locked</p>}
-        <p className="mt-3 text-sm font-semibold text-pitch-300">Upcoming · Cycle {windowData.upcoming.cycle} · Innings {windowData.upcoming.innings} · Over {windowData.upcoming.over}</p>
-        <p className="mt-1 text-xs text-slate-400">{seconds === null ? 'Waiting for the simulator' : `Estimated lock in ${seconds}s`}. Extras can extend the window.</p>
+      {error && <p role="alert" className="mt-3 text-sm text-amber-300">{error}</p>}
+      {!windowData ? <p role="status" className="mt-4 text-slate-400">Loading prediction window…</p> : <>
+        {windowData.currentLocked && <p className="mt-4 flex items-center gap-2 text-sm text-slate-400"><Lock size={15} /> Over {windowData.currentLocked.over} is locked · Innings {windowData.currentLocked.innings}</p>}
+        <p className="mt-3 text-sm font-semibold text-pitch-300">Predict · Cycle {windowData.upcoming.cycle} · Innings {windowData.upcoming.innings} · Over {windowData.upcoming.over}</p>
+        <p className="mt-1 text-xs text-slate-400">{seconds === null ? 'Open for predictions until this over begins.' : seconds > 0 ? `Locks in about ${seconds}s. Extras can extend the window.` : 'This prediction window is locked.'}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          {['0–5 runs', '6–10 runs', '11+ runs'].map((label) => <div key={label} className="rounded-xl border border-white/10 bg-night-900 p-4">
-            <p className="font-display text-xl font-bold text-white">{label}</p><p className="mt-1 text-xs text-slate-400">10 points for a correct bucket</p>
-          </div>)}
+          {buckets.map(bucket => {
+            const selected = chosen?.key === windowKeyValue && chosen.bucket === bucket.value;
+            return <button key={bucket.value} type="button" onClick={() => void choose(bucket.value)}
+              disabled={!user || pending || locked || Boolean(chosen?.key === windowKeyValue)}
+              aria-pressed={selected}
+              className={`rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-65 ${selected ? 'border-pitch-400 bg-pitch-400/15' : 'border-white/10 bg-night-900 hover:border-pitch-400/50'}`}>
+              <span className="flex items-center justify-between gap-2 font-display text-xl font-bold text-white">{bucket.label}{selected && <Check size={18} className="text-pitch-300" />}</span>
+              <span className="mt-1 block text-xs text-slate-400">10 exact · 3 adjacent points</span>
+            </button>;
+          })}
         </div>
-        <p className="mt-4 text-xs text-slate-400">Predictions are currently read-only.</p>
+        {!user && <p className="mt-3 text-sm text-slate-400"><Link className="font-semibold text-pitch-300 underline" to="/login">Log in</Link> to submit your prediction.</p>}
+        {message && <p role="status" className="mt-3 text-sm text-pitch-200">{message}</p>}
       </>}
     </div>
     <div className="surface p-5 sm:p-8">
-      <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Trophy size={20} className="text-pitch-400" /> Leaderboard</h2>
-      {error ? <p className="mt-4 text-sm text-amber-300">Leaderboard is temporarily unavailable.</p> : !windowData ? <p className="mt-4 text-slate-400">Loading leaderboard…</p> : leaders.length === 0
+      <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Trophy size={20} className="text-flood-gold" /> Leaderboard</h2>
+      {error ? <p className="mt-4 text-sm text-amber-300">Leaderboard is temporarily unavailable.</p> : !windowData ? <p role="status" className="mt-4 text-slate-400">Loading leaderboard…</p> : leaders.length === 0
         ? <p className="mt-4 text-sm text-slate-400">No predictions have been recorded for this match.</p>
         : <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm text-slate-300">
           <thead className="text-xs uppercase text-slate-400"><tr><th className="py-2">Rank</th><th>Fan</th><th>Points</th><th>Correct</th></tr></thead>
-          <tbody>{leaders.map((entry) => <tr key={entry.userId} className="border-t border-white/10"><td className="py-3">{entry.rank}</td><td className="font-semibold text-white">{entry.name}</td><td>{entry.points}</td><td>{entry.correctPredictions}</td></tr>)}</tbody>
+          <tbody>{leaders.map(entry => <tr key={entry.userId} className="border-t border-white/5"><td className="py-3">#{entry.rank}</td><td>{entry.name}</td><td className="font-bold text-pitch-300">{entry.points}</td><td>{entry.correctPredictions}</td></tr>)}</tbody>
         </table></div>}
     </div>
   </section>;

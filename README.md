@@ -4,7 +4,7 @@ A cricket dashboard with a PostgreSQL-backed demo simulator, live delivery repla
 
 ## Current status
 
-The live engine, scoreboard, read-only prediction and chat panels, leaderboard reads, and Ask the Match are implemented. Account registration and login, prediction submissions and chat posting remain unavailable. The application is incomplete for public production use. Gemini generation requires an API key.
+The dashboard includes the live engine, persisted ball replay, JWT fan accounts, over predictions, leaderboard, moderated chat, Ask the Match, and server-enforced admin controls. Chat moderation and generated commentary require a Gemini API key. PostgreSQL and 50-client WebSocket integration tests are opt-in.
 
 ## Local setup
 
@@ -15,6 +15,8 @@ docker compose up -d
 cd backend
 Copy-Item .env.example .env
 $env:GEMINI_API_KEY = "your-key"
+$env:ADMIN_EMAIL = "your-admin-email@example.com"
+$env:ADMIN_PASSWORD = "a-private-password-at-least-12-characters"
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -27,6 +29,8 @@ npm run dev
 ```
 
 Open [Match Centre](http://localhost:5173/matches/demo). The backend is at [localhost:8080](http://localhost:8080/api/health). Flyway applies migrations at startup. The simulator generates a delivery approximately every 2.5 seconds.
+
+Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. Chat posting fails closed with HTTP 503 when `GEMINI_API_KEY` is missing.
 
 ## Builds and tests
 
@@ -54,6 +58,8 @@ docker compose --env-file .env.production -f compose.production.yml up -d --buil
 ```
 
 Open the configured HTTP_PORT, default 8080. Check /api/health and /api/matches/demo through the frontend. The backend is reachable through the frontend proxy. For an external host, configure a domain and TLS termination with your hosting provider. Store credentials in the provider's environment configuration. The included Compose setup has not been deployed to a public host.
+
+Vercel's frontend config proxies `/api` to the Render service named `krickbuzz-api` and connects WebSockets to that Render host. If the Render service was renamed, update `frontend/vercel.json` and the production WebSocket host in `frontend/src/api/deliveries.ts`.
 
 ## Architecture
 

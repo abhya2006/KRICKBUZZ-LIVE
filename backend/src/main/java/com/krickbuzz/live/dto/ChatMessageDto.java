@@ -20,7 +20,8 @@ public record ChatMessageDto(
                 message.getId(),
                 message.getMatch() != null ? message.getMatch().getId() : null,
                 message.getUser().getId(),
-                message.getUser().getUsername(),
+                message.getUser().getDisplayName() == null || message.getUser().getDisplayName().isBlank()
+                        ? message.getUser().getUsername() : message.getUser().getDisplayName(),
                 message.getContent(),
                 message.getMessageType(),
                 message.getCreatedAt()

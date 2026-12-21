@@ -19,3 +19,6 @@ export const getLeaderboard = (id: string, signal: AbortSignal) =>
   apiFetch<LeaderboardEntry[]>(`/matches/${encodeURIComponent(id)}/leaderboard`, { signal });
 export const getPredictionWindow = (id: string, signal: AbortSignal) =>
   apiFetch<PredictionWindow>(`/matches/${encodeURIComponent(id)}/prediction-window`, { signal });
+export const submitPrediction = (id: string, prediction: Pick<Over, 'innings' | 'over'> & { bucket: '0-5' | '6-10' | '11+' }) =>
+  apiFetch<{ id: string; innings: number; over: number; bucket: string; locksAt: string }>(
+    `/matches/${encodeURIComponent(id)}/predictions`, { method: 'POST', body: prediction });

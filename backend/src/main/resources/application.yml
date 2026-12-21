@@ -57,6 +57,13 @@ server:
     include-message: always
 
 app:
+  jwt:
+    secret: ${JWT_SECRET:local-development-secret-change-before-deploy-0123456789}
+    ttl: ${JWT_TTL:PT2H}
+  auth:
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
+    admin-name: ${ADMIN_NAME:Match Admin}
   ml:
     training-token: ${ML_TRAINING_TOKEN:}
   redis:

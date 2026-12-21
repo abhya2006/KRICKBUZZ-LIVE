@@ -6,6 +6,8 @@ import { Signup } from './pages/Signup';
 import { MatchCentre } from './pages/MatchCentre';
 import { MatchDetail } from './pages/MatchDetail';
 import { NotFound } from './pages/NotFound';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { AdminPanel } from './pages/AdminPanel';
 
 export default function App() {
   return (
@@ -16,6 +18,7 @@ export default function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/match-centre" element={<MatchCentre />} />
         <Route path="/matches/:id" element={<MatchDetail />} />
+        <Route path="/admin" element={<ProtectedRoute admin><AdminPanel /></ProtectedRoute>} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

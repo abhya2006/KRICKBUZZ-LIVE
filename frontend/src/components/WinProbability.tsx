@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { TrendingUp } from 'lucide-react';
 import { apiFetch } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 
 interface Estimate {
   status: string;
@@ -17,6 +18,7 @@ interface Estimate {
 }
 
 export function WinProbability({ matchId }: { matchId: string }) {
+  const { user } = useAuth();
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -63,7 +65,7 @@ export function WinProbability({ matchId }: { matchId: string }) {
           {estimate.projectedTarget != null && ' · Target ' + estimate.projectedTarget}</p>
         <p className="mt-1 text-xs text-slate-400">{estimate.trainingSource}. Estimates can be uncertain. First-innings targets are projected.</p>
       </>}
-    <ModelTrainingPanel />
+    {user?.role === 'ADMIN' && <ModelTrainingPanel />}
   </section>;
 }
 

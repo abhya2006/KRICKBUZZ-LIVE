@@ -1,12 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { deliverySocketUrl } from '../api/deliveries';
+import { apiFetch } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+import { Link } from 'react-router-dom';
 
 interface ChatMessage { id: string; username: string; content: string; createdAt: string }
 
 export function ChatPanel({ matchId }: { matchId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [connected, setConnected] = useState(false);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const { user } = useAuth();
   useEffect(() => {
     let active = true;
     let socket: WebSocket | undefined;
@@ -39,6 +46,18 @@ export function ChatPanel({ matchId }: { matchId: string }) {
     connect();
     return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); socket?.close(); };
   }, [matchId]);
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    const content = text.trim();
+    if (!content || sending) return;
+    setSending(true); setError('');
+    try {
+      const saved = await apiFetch<ChatMessage>(`/matches/${encodeURIComponent(matchId)}/chat`, { method: 'POST', body: { text: content } });
+      setMessages(current => [saved, ...current.filter(message => message.id !== saved.id)].slice(0, 50));
+      setText('');
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Message could not be sent.'); }
+    finally { setSending(false); }
+  };
   return <section className="surface mt-6 p-5 sm:p-8" aria-label="Match chat">
     <div className="flex items-center justify-between gap-3">
       <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><MessageCircle size={20} className="text-pitch-400" /> Fan chat</h2>
@@ -51,6 +70,12 @@ export function ChatPanel({ matchId }: { matchId: string }) {
           <p className="mt-1 break-words text-sm text-slate-200">{message.content}</p>
         </li>)}
       </ol>}
-    <p className="mt-4 text-xs text-slate-400">Chat is currently read-only.</p>
+    {user ? <form className="mt-4 space-y-2" onSubmit={send}>
+      <label className="field-label" htmlFor="match-chat-message">Message the fans</label>
+      <textarea id="match-chat-message" className="input min-h-20 resize-y" maxLength={300} value={text} onChange={event => setText(event.target.value)} placeholder="Keep it kind and cricket-focused…" />
+      <div className="flex items-center justify-between gap-3"><span className="text-xs text-slate-500">{text.length}/300 · 5 messages per 10 seconds</span>
+        <button className="btn-primary !px-4 !py-2" type="submit" disabled={sending || !text.trim()}>{sending ? 'Checking…' : 'Send message'}</button></div>
+      {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
+    </form> : <p className="mt-4 text-sm text-slate-400"><Link to="/login" className="font-semibold text-pitch-300 underline">Log in</Link> to join the chat.</p>}
   </section>;
 }

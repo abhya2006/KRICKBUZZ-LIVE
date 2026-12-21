@@ -38,11 +38,13 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
   const isJsonBody = body !== undefined && body !== null && typeof body === 'object' && !(body instanceof FormData);
+  const token = typeof localStorage === 'undefined' ? null : localStorage.getItem('krickbuzz.token');
 
   const response = await fetch(url, {
     ...rest,
     headers: {
       Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(isJsonBody ? { 'Content-Type': 'application/json' } : {}),
       ...headers,
     },

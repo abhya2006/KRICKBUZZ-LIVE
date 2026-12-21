@@ -3,11 +3,15 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Menu, X, Sun, Moon } from 'lucide-react';
 import { Logo } from './Logo';
 import { useTheme } from '../hooks/useTheme';
+import { useAuth } from '../auth/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 export function Navbar() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const { theme, toggle } = useTheme();
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
   useEffect(() => { setOpen(false); }, [location.pathname]);
   const links = [{ to: '/', label: 'Home', end: true }, { to: '/match-centre', label: 'Match Centre', end: false }];
   const nav = <>{links.map(link => <NavLink key={link.to} to={link.to} end={link.end}
@@ -19,6 +23,11 @@ export function Navbar() {
       <Logo />
       <nav className="hidden items-center gap-2 md:flex" aria-label="Primary">{nav}</nav>
       <div className="flex items-center gap-2">
+      {user ? <>
+        {user.role === 'ADMIN' && <NavLink to="/admin" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-flood-gold hover:bg-white/5 sm:inline">Admin</NavLink>}
+        <span className="hidden max-w-28 truncate text-xs text-slate-300 sm:block">{user.name}</span>
+        <button type="button" onClick={() => { signOut(); navigate('/'); }} className="btn-ghost !px-3 !py-2 text-xs">Log out</button>
+      </> : <NavLink to="/login" className="btn-ghost !px-3 !py-2 text-xs">Log in</NavLink>}
       <button type="button" onClick={toggle} className="theme-toggle" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
         {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
       </button>
@@ -28,6 +37,6 @@ export function Navbar() {
       </button>
       </div>
     </div>
-    {open && <nav className="flex flex-col gap-1 border-t border-white/10 px-4 py-3 md:hidden" aria-label="Mobile">{nav}</nav>}
+    {open && <nav className="flex flex-col gap-1 border-t border-white/10 px-4 py-3 md:hidden" aria-label="Mobile">{nav}{user?.role === 'ADMIN' && <NavLink to="/admin" className="rounded-lg px-4 py-2 text-sm font-semibold text-flood-gold">Admin panel</NavLink>}{user && <button type="button" onClick={() => { signOut(); navigate('/'); }} className="rounded-lg px-4 py-2 text-left text-sm font-semibold text-slate-300">Log out · {user.name}</button>}</nav>}
   </header>;
 }

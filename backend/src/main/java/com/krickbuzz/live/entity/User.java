@@ -27,7 +27,7 @@ public class User extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
-    private Role role = Role.USER;
+    private Role role = Role.FAN;
 
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;

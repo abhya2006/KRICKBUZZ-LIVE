@@ -34,6 +34,16 @@ services:
         value: "true"
       - key: ML_TRAINING_TOKEN
         generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ALLOWED_ORIGINS
+        value: http://localhost:5173,https://krickbuzz-live.vercel.app
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
 databases:
   - name: krickbuzz-db
     databaseName: krickbuzz
