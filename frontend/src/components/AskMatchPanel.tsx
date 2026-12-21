@@ -23,7 +23,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
     <form onSubmit={submit} className="mt-4 space-y-3">
       <label htmlFor="match-question" className="field-label">Your question</label>
       <input id="match-question" className="input" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={300} placeholder="Who is the top scorer?" required />
-      <button type="submit" className="btn-primary" disabled={loading || !question.trim()}>{loading ? 'Checking match data…' : 'Ask Gemini'}</button>
+      <button type="submit" className="btn-primary" disabled={loading || !question.trim()}>{loading ? 'Checking match data…' : 'Ask the Match'}</button>
     </form>
     {error && <p role="alert" className="mt-3 text-sm text-amber-300">{error}</p>}
     {answer && <p role="status" className="mt-4 rounded-xl bg-night-900 p-4 text-sm text-slate-200">{answer}</p>}

@@ -5,6 +5,7 @@ import { PredictionPanel } from './PredictionPanel';
 import { ChatPanel } from './ChatPanel';
 import { AskMatchPanel } from './AskMatchPanel';
 import { MatchScorecard } from './MatchScorecard';
+import { WinProbability } from './WinProbability';
 import { getCommentary, type CommentaryLine } from '../api/ai';
 import { useEffect, useState } from 'react';
 
@@ -66,6 +67,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
         </div>
       </div>
     </div>
+    <WinProbability key={match.id} matchId={match.id} />
     <MatchScorecard match={match} />
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       <section className="surface p-5 sm:p-7" aria-label="Ball-by-ball commentary">
