@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Lock, Target, Trophy } from 'lucide-react';
 import { getLeaderboard, getPredictionWindow, type LeaderboardEntry, type PredictionWindow } from '../api/predictions';
 
-export function PredictionPanel({ matchId, sequence }: { matchId: string; sequence: number }) {
+export function PredictionPanel({ matchId, windowKey }: { matchId: string; windowKey: string }) {
   const [windowData, setWindowData] = useState<PredictionWindow | null>(null);
   const [leaders, setLeaders] = useState<LeaderboardEntry[]>([]);
   const [error, setError] = useState(false);
@@ -17,7 +17,7 @@ export function PredictionPanel({ matchId, sequence }: { matchId: string; sequen
         setError(false);
       }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [matchId, sequence]);
+  }, [matchId, windowKey]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);

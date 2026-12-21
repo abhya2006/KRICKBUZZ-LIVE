@@ -88,7 +88,9 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
       </section>
       <aside className="space-y-5">
         <AskMatchPanel matchId={match.id} />
-        <PredictionPanel matchId={match.id} sequence={latest?.sequence ?? 0} />
+        <PredictionPanel matchId={match.id} windowKey={latest
+          ? `${latest.cycle}:${latest.innings}:${latest.overNumber}:${latest.legal && latest.legalBalls % 6 === 0}`
+          : 'waiting'} />
         <ChatPanel matchId={match.id} />
       </aside>
     </div>

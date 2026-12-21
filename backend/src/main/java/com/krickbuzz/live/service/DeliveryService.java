@@ -98,6 +98,12 @@ public class DeliveryService {
     }
 
     @Transactional(readOnly = true)
+    public long latestSequence(MatchRef match) {
+        return balls.findTopByMatchIdOrderBySequenceNumberDesc(match.id())
+                .map(Ball::getSequenceNumber).orElse(0L);
+    }
+
+    @Transactional(readOnly = true)
     public List<DeliveryDto> recent(MatchRef match) {
         return balls.findByMatchIdOrderBySequenceNumberDesc(match.id(), PageRequest.of(0, 60)).stream()
                 .map(ball -> DeliveryDto.from(ball, match.publicId())).toList();
