@@ -1,4 +1,8 @@
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   task:
     scheduling:
       pool:
@@ -53,6 +57,8 @@ server:
     include-message: always
 
 app:
+  ml:
+    training-token: ${ML_TRAINING_TOKEN:}
   redis:
     enabled: ${REDIS_ENABLED:false}
   simulator:

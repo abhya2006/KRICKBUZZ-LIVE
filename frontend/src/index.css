@@ -2,35 +2,35 @@
 
 /* ───────────────────────────────────────────────────────────────────────────
    KRICKBUZZ LIVE — design tokens (Tailwind CSS v4)
-   Premium sports-broadcast palette: deep navy night sky, floodlight green.
+   Premium sports-broadcast palette: royal forest green and floodlight gold.
    ─────────────────────────────────────────────────────────────────────────── */
 @theme {
   /* Typography */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Barlow Condensed", "Inter", ui-sans-serif, system-ui, sans-serif;
 
-  /* Night-sky navy scale */
-  --color-night-950: #02060f;
-  --color-night-900: #030816;
-  --color-night-850: #050d1f;
-  --color-night-800: #081226;
-  --color-night-700: #0c1a36;
-  --color-night-600: #12264c;
-  --color-night-500: #1b3767;
+  /* Royal forest scale */
+  --color-night-950: #020b07;
+  --color-night-900: #04110b;
+  --color-night-850: #071a11;
+  --color-night-800: #0a2116;
+  --color-night-700: #0e3020;
+  --color-night-600: #12462d;
+  --color-night-500: #185a39;
 
   /* Floodlight green accent scale */
-  --color-pitch-50: #ecfdf5;
-  --color-pitch-100: #d1fae5;
-  --color-pitch-200: #a7f3d0;
-  --color-pitch-300: #6ee7b7;
-  --color-pitch-400: #34d399;
-  --color-pitch-500: #10b981;
-  --color-pitch-600: #059669;
-  --color-pitch-700: #047857;
+  --color-pitch-50: #edfff5;
+  --color-pitch-100: #d0f9df;
+  --color-pitch-200: #a8ecc4;
+  --color-pitch-300: #72dea0;
+  --color-pitch-400: #35d281;
+  --color-pitch-500: #12ad62;
+  --color-pitch-600: #0a8e50;
+  --color-pitch-700: #087344;
 
   /* Broadcast extras */
   --color-ball-red: #ef4444;
-  --color-flood-gold: #fbbf24;
+  --color-flood-gold: #dabb67;
 
   /* Motion */
   --animate-pulse-live: pulse-live 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
@@ -90,9 +90,9 @@
   body {
     @apply bg-night-900 text-slate-100 font-sans antialiased;
     background-image:
-      radial-gradient(1100px 600px at 85% -10%, rgba(16, 185, 129, 0.16), transparent 60%),
-      radial-gradient(900px 500px at -10% 10%, rgba(37, 99, 235, 0.14), transparent 60%),
-      linear-gradient(180deg, #030816 0%, #02060f 100%);
+      radial-gradient(1100px 600px at 85% -10%, rgba(22, 163, 95, 0.2), transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, rgba(190, 153, 65, 0.07), transparent 58%),
+      linear-gradient(180deg, #06180f 0%, #020b07 100%);
     background-attachment: fixed;
     min-height: 100vh;
   }
@@ -155,6 +155,26 @@
   }
 }
 
+:root[data-theme="dark"] body::before {
+  content: "";
+  position: fixed;
+  z-index: 0;
+  inset: -35%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 22% 38%, rgba(17,134,75,.12), transparent 32%),
+    radial-gradient(ellipse at 76% 26%, rgba(203,167,81,.065), transparent 27%),
+    radial-gradient(ellipse at 58% 82%, rgba(16,98,60,.11), transparent 30%);
+  animation: royal-aurora 30s ease-in-out infinite alternate;
+}
+:root[data-theme="light"] body::before { content: none; }
+#root { position: relative; z-index: 1; min-height: 100vh; }
+@keyframes royal-aurora {
+  0% { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+  50% { transform: translate3d(1%, 1.2%, 0) scale(1.035); }
+  100% { transform: translate3d(1.8%, -1.2%, 0) scale(1.015); }
+}
+
 /* Thin, on-brand scrollbars */
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar {
@@ -194,7 +214,7 @@
   background:
     radial-gradient(ellipse at 100% 0%, rgba(16,185,129,.24), transparent 48%),
     repeating-linear-gradient(125deg, transparent 0 32px, rgba(255,255,255,.018) 33px 34px),
-    linear-gradient(125deg, #0d2238, #06111f 65%);
+    linear-gradient(125deg, #123b27, #061b11 65%);
   box-shadow: 0 20px 70px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.07);
 }
 .broadcast-top, .broadcast-teams, .score-line, .recent-strip {
@@ -255,7 +275,8 @@
   padding: clamp(1.5rem, 5vw, 4rem);
   border: 1px solid rgba(52,211,153,.22);
   border-radius: 1.5rem;
-  background: radial-gradient(ellipse at 85% 20%, rgba(16,185,129,.23), transparent 50%), linear-gradient(120deg,#0b2034,#06111f);
+  background: radial-gradient(ellipse at 85% 20%, rgba(218,187,103,.15), transparent 42%), radial-gradient(ellipse at 70% 100%, rgba(18,173,98,.23), transparent 50%), linear-gradient(120deg,#103b26,#06180f);
+  box-shadow: inset 0 1px 0 rgba(218,187,103,.16), 0 24px 60px -32px rgba(0,0,0,.65);
 }
 .home-feature-art {
   position: absolute;
@@ -382,7 +403,7 @@
   border-color: rgba(110,231,183,.32);
   background:
     radial-gradient(ellipse at 88% 6%, rgba(70,220,142,.22), transparent 44%),
-    linear-gradient(120deg, #102d34 0%, #081827 54%, #07111e 100%);
+    linear-gradient(120deg, #16482e 0%, #0b2919 54%, #06150d 100%);
 }
 .broadcast-hero::after {
   content: "";

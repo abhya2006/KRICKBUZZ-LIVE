@@ -50,13 +50,15 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   });
 
   const contentType = response.headers.get('content-type') ?? '';
-  const isJson = contentType.includes('application/json');
+  const isJson = contentType.includes('json');
   const parsed: unknown = isJson ? await response.json().catch(() => null) : await response.text().catch(() => '');
 
   if (!response.ok) {
     const message =
       parsed !== null && typeof parsed === 'object' && 'message' in parsed && typeof parsed.message === 'string' && parsed.message
         ? parsed.message
+        : parsed !== null && typeof parsed === 'object' && 'detail' in parsed && typeof parsed.detail === 'string' && parsed.detail
+          ? parsed.detail
         : `Request failed with status ${response.status}`;
     throw new ApiError(response.status, message, parsed);
   }

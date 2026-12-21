@@ -32,6 +32,8 @@ services:
           property: connectionString
       - key: REDIS_ENABLED
         value: "true"
+      - key: ML_TRAINING_TOKEN
+        generateValue: true
 databases:
   - name: krickbuzz-db
     databaseName: krickbuzz
