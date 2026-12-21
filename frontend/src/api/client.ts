@@ -6,6 +6,11 @@
 
 export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
 
+// The server-rendered scoreboard is also available when the API is waking up.
+export const LIVE_SCORE_URL = API_BASE_URL.startsWith('http')
+  ? `${API_BASE_URL.replace(/\/api$/, '')}/live.html`
+  : 'http://localhost:8080/live.html';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly body: unknown;

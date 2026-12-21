@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, MapPin, Radio, Trophy } from 'lucide-react';
 import { useMatchData } from '../hooks/useMatchData';
 import { StadiumIllustration } from '../components/StadiumIllustration';
+import { LIVE_SCORE_URL } from '../api/client';
 
 export function Home() {
   const { data, error, retry } = useMatchData();
@@ -17,9 +18,12 @@ export function Home() {
           Every ball.<br /><span className="text-gradient-pitch">Live cricket.</span>
         </h1>
         <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-300 sm:text-lg">Follow the score, the commentary and every moment of the match.</p>
-        <Link to={featured ? '/matches/' + encodeURIComponent(featured.id) : '/match-centre'} className="btn-primary mt-6 !px-6 !py-3">
-          {featured?.status === 'LIVE' ? 'Watch live score' : 'Explore matches'} <ArrowRight size={17} />
-        </Link>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <a href={LIVE_SCORE_URL} className="btn-primary !px-6 !py-3">Watch live scoreboard <ArrowRight size={17} /></a>
+          <Link to={featured ? '/matches/' + encodeURIComponent(featured.id) : '/match-centre'} className="btn-ghost">
+            Explore matches
+          </Link>
+        </div>
       </div>
     </section>
     <section className="mt-9" aria-labelledby="fixtures-title">
