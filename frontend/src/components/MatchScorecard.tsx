@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { getScorecard, type Scorecard } from '../api/scorecard';
 import type { CricketMatch } from '../api/matches';
+import { InningsCharts } from './InningsCharts';
 
 export function MatchScorecard({ match }: { match: CricketMatch }) {
   const [card, setCard] = useState<Scorecard | null>(null);
@@ -59,6 +60,7 @@ export function MatchScorecard({ match }: { match: CricketMatch }) {
           </div>)}
       </div>
       {innings.target !== null && <p className="mt-3 text-sm text-slate-300">Target {innings.target} · {Math.max(0, innings.target - innings.runs)} runs needed</p>}
+      <InningsCharts innings={innings} />
       <h3 className="mt-6 font-bold text-white">Batting</h3>
       <div className="mt-2 overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm text-slate-300">
         <thead className="text-xs text-slate-400"><tr><th className="py-2">Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>

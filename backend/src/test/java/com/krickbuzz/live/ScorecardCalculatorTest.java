@@ -29,11 +29,16 @@ class ScorecardCalculatorTest {
         assertEquals("CAUGHT", card.batters().getFirst().dismissal());
         assertEquals(5, card.bowlers().getFirst().runs());
         assertEquals(1, card.bowlers().getFirst().wickets());
+        assertEquals(7, card.overSummary().getFirst().runs());
+        assertEquals(3, card.overSummary().getFirst().legalBalls());
+        assertEquals(1, card.overSummary().getFirst().wickets());
+        assertEquals(4, card.runMix().fours());
+        assertEquals(3, card.runMix().extras());
     }
 
     private Ball ball(String batter, boolean legal, int runs, int extras, ExtraType type, int total, int wickets, int legalBalls) {
         Ball b = new Ball();
-        b.setCycleNumber(1); b.setInnings(1); b.setBatsmanName(batter); b.setBowlerName("Bowler");
+        b.setCycleNumber(1); b.setInnings(1); b.setOverNumber(1); b.setBatsmanName(batter); b.setBowlerName("Bowler");
         b.setLegal(legal); b.setRuns(runs); b.setExtras(extras); b.setExtraType(type);
         b.setInningsRuns(total); b.setInningsWickets(wickets); b.setLegalBalls(legalBalls);
         return b;

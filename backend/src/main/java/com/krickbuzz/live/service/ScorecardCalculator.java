@@ -27,8 +27,21 @@ public final class ScorecardCalculator {
         Map<String, Batting> batting = new LinkedHashMap<>();
         Map<String, Bowling> bowling = new LinkedHashMap<>();
         Map<String, Integer> extras = new LinkedHashMap<>();
+        Map<Integer, Over> overs = new LinkedHashMap<>();
+        int fourRuns = 0, sixRuns = 0, extraRuns = 0, cumulative = 0;
         for (ExtraType type : ExtraType.values()) extras.put(type.name(), 0);
         for (Ball ball : balls) {
+            Over over = overs.computeIfAbsent(ball.getOverNumber(), ignored -> new Over());
+            int runs = ball.getRuns() + ball.getExtras();
+            over.runs += runs;
+            over.wickets += ball.getIsWicket() ? 1 : 0;
+            over.legalBalls += ball.getLegal() ? 1 : 0;
+            cumulative += runs;
+            over.cumulative = cumulative;
+            if (ball.getRuns() == 4) fourRuns += 4;
+            else if (ball.getRuns() == 6) sixRuns += 6;
+            else over.otherBatRuns += ball.getRuns();
+            extraRuns += ball.getExtras();
             Batting batter = batting.computeIfAbsent(ball.getBatsmanName(), ignored -> new Batting());
             if (ball.getNonStrikerName() != null) batting.computeIfAbsent(ball.getNonStrikerName(), ignored -> new Batting());
             batter.runs += ball.getRuns();
@@ -61,10 +74,15 @@ public final class ScorecardCalculator {
             return new ScorecardDto.Bowler(e.getKey(), b.balls, (b.balls / 6) + "." + (b.balls % 6),
                     b.runs, b.wickets, b.balls == 0 ? 0 : Math.round(b.runs * 600.0 / b.balls) / 100.0);
         }).toList();
+        var overSummary = overs.entrySet().stream().map(e -> new ScorecardDto.Over(e.getKey(), e.getValue().runs,
+                e.getValue().wickets, e.getValue().legalBalls, e.getValue().cumulative)).toList();
+        int otherRuns = overs.values().stream().mapToInt(o -> o.otherBatRuns).sum();
         return new ScorecardDto.Innings(number, score.runs(), score.wickets(), score.legalBalls(), score.overs(),
-                score.runRate(), score.target(), required, extras, batters, bowlers);
+                score.runRate(), score.target(), required, extras, batters, bowlers, overSummary,
+                new ScorecardDto.RunMix(fourRuns, sixRuns, otherRuns, extraRuns));
     }
 
     private static final class Batting { int runs, balls, fours, sixes; String dismissal; }
     private static final class Bowling { int balls, runs, wickets; }
+    private static final class Over { int runs, wickets, legalBalls, cumulative, otherBatRuns; }
 }
