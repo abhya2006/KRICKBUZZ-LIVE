@@ -9,14 +9,13 @@ import com.krickbuzz.live.engine.DeliveryOutcome;
 import com.krickbuzz.live.entity.DismissalType;
 import com.krickbuzz.live.entity.ExtraType;
 import com.krickbuzz.live.entity.Prediction;
-import com.krickbuzz.live.entity.ChatMessage;
 import com.krickbuzz.live.entity.PredictionType;
 import com.krickbuzz.live.entity.User;
 import com.krickbuzz.live.repository.MatchRepository;
 import com.krickbuzz.live.repository.PredictionRepository;
 import com.krickbuzz.live.repository.UserRepository;
-import com.krickbuzz.live.repository.ChatMessageRepository;
 import com.krickbuzz.live.service.DeliveryService;
+import com.krickbuzz.live.service.ChatPersistenceService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,7 +50,7 @@ class DeliveryStreamIntegrationTest {
     @Autowired MatchRepository matches;
     @Autowired PredictionRepository predictions;
     @Autowired UserRepository users;
-    @Autowired ChatMessageRepository messages;
+    @Autowired ChatPersistenceService chatPersistence;
     @Autowired MatchFactsService matchFacts;
     @Autowired CommentaryStore commentary;
 
@@ -157,13 +156,13 @@ class DeliveryStreamIntegrationTest {
                 try {
                     assertEquals(0, chatOne.take(1).get(0).size());
                     assertEquals(0, chatTwo.take(1).get(0).size());
-                    ChatMessage message = new ChatMessage();
-                    message.setUser(fan);
-                    message.setMatch(match);
-                    message.setContent("Great over");
-                    messages.saveAndFlush(message);
+                    long chatStarted = System.nanoTime();
+                    chatPersistence.persist(fan, match, "Great over");
                     assertEquals("Great over", chatOne.take(1).get(0).get(0).path("content").asText());
                     assertEquals("Great over", chatTwo.take(1).get(0).get(0).path("content").asText());
+                    long chatLatencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - chatStarted);
+                    System.out.printf("Chat commit-to-two-client delivery: %dms%n", chatLatencyMs);
+                    assertTrue(chatLatencyMs <= 1000, "Committed chat must reach connected clients within 1s");
                 } finally {
                     chatA.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
                     chatB.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();

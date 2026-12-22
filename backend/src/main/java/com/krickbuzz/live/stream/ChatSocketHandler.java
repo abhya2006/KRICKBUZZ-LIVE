@@ -7,6 +7,8 @@ import com.krickbuzz.live.service.DeliveryService;
 import com.krickbuzz.live.service.MatchNotFoundException;
 import jakarta.annotation.PreDestroy;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -25,7 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Sends a fresh snapshot when the persisted recent-message list changes. */
+/** Pushes committed chat messages promptly and periodically reconciles from PostgreSQL. */
 @Component
 public class ChatSocketHandler extends TextWebSocketHandler {
     private final DeliveryService matches;
@@ -43,18 +45,34 @@ public class ChatSocketHandler extends TextWebSocketHandler {
         try {
             String id = UriComponentsBuilder.fromUri(session.getUri()).build().getQueryParams().getFirst("matchId");
             if (id == null || id.isBlank()) throw new IllegalArgumentException();
-            subscribers.put(session.getId(), new Subscriber(session, matches.resolve(id).id()));
+            UUID matchId = matches.resolve(id).id();
+            subscribers.put(session.getId(), new Subscriber(session, matchId));
+            workers.submit(() -> dispatchMatch(matchId));
         } catch (IllegalArgumentException | MatchNotFoundException ex) { session.close(CloseStatus.BAD_DATA); }
     }
 
     @Scheduled(fixedDelay = 1000)
     public void dispatch() {
+        var matchIds = new java.util.HashSet<UUID>();
+        subscribers.values().forEach(subscriber -> matchIds.add(subscriber.matchId));
+        matchIds.forEach(this::dispatchMatch);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onCommittedChat(ChatMessageSignal signal) {
+        workers.submit(() -> dispatchMatch(signal.matchId()));
+    }
+
+    private void dispatchMatch(UUID matchId) {
         Map<UUID, List<Subscriber>> groups = new HashMap<>();
         subscribers.forEach((id, subscriber) -> {
-            if (subscriber.busy.compareAndSet(false, true))
-                groups.computeIfAbsent(subscriber.matchId, ignored -> new ArrayList<>()).add(subscriber);
+            if (subscriber.matchId.equals(matchId)) {
+                if (subscriber.busy.compareAndSet(false, true))
+                    groups.computeIfAbsent(subscriber.matchId, ignored -> new ArrayList<>()).add(subscriber);
+                else subscriber.pending.set(true);
+            }
         });
-        groups.forEach((matchId, group) -> {
+        groups.forEach((groupMatchId, group) -> {
             workers.submit(() -> {
                 try {
                     var current = chat.recent(matchId);
@@ -71,7 +89,12 @@ public class ChatSocketHandler extends TextWebSocketHandler {
                     }
                 } catch (Exception ex) {
                     group.forEach(this::fail);
-                } finally { group.forEach(s -> s.busy.set(false)); }
+                } finally {
+                    group.forEach(s -> {
+                        s.busy.set(false);
+                        if (s.pending.getAndSet(false)) workers.submit(() -> dispatchMatch(s.matchId));
+                    });
+                }
             });
         });
     }
@@ -91,6 +114,7 @@ public class ChatSocketHandler extends TextWebSocketHandler {
         final WebSocketSession session;
         final UUID matchId;
         final AtomicBoolean busy = new AtomicBoolean();
+        final AtomicBoolean pending = new AtomicBoolean();
         List<ChatMessageDto> last;
         Subscriber(WebSocketSession session, UUID matchId) { this.session = session; this.matchId = matchId; }
     }

@@ -6,6 +6,8 @@ import { useAuth } from '../auth/AuthContext';
 import { Link } from 'react-router-dom';
 
 interface ChatMessage { id: string; username: string; content: string; createdAt: string }
+const chronological = (items: ChatMessage[]) => [...items].sort((a, b) =>
+  Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
 
 export function ChatPanel({ matchId }: { matchId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -32,7 +34,7 @@ export function ChatPanel({ matchId }: { matchId: string }) {
         if (!active) return;
         try {
           const data: unknown = JSON.parse(event.data);
-          if (Array.isArray(data)) setMessages(data as ChatMessage[]);
+          if (Array.isArray(data)) setMessages(chronological(data as ChatMessage[]).slice(-50));
         } catch { socket?.close(); }
       };
       socket.onerror = () => socket?.close();
@@ -53,7 +55,7 @@ export function ChatPanel({ matchId }: { matchId: string }) {
     setSending(true); setError('');
     try {
       const saved = await apiFetch<ChatMessage>(`/matches/${encodeURIComponent(matchId)}/chat`, { method: 'POST', body: { text: content } });
-      setMessages(current => [saved, ...current.filter(message => message.id !== saved.id)].slice(0, 50));
+      setMessages(current => chronological([...current.filter(message => message.id !== saved.id), saved]).slice(-50));
       setText('');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Message could not be sent.'); }
     finally { setSending(false); }
