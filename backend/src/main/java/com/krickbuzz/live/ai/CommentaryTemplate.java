@@ -15,4 +15,9 @@ public final class CommentaryTemplate {
         };
         return FactTemplate.render(template, facts);
     }
+
+    /** Verified-data wording for quota/outage fallback; this is not AI generated. */
+    public static String renderFallback(Map<String, String> facts) {
+        return FactTemplate.render("{BOWLER} to {BATTER}: {OUTCOME}.", facts);
+    }
 }

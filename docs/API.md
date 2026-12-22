@@ -5,7 +5,7 @@ The backend listens on port 8080 by default. The production Compose frontend pro
 | Method | Path | Response |
 | --- | --- | --- |
 | GET | `/api/health` | `{"status":"ok"}` |
-| GET | `/api/ai/status` | Configured provider/model, latest sanitized failure, and provider rate-limit remaining/reset headers; never key material |
+| GET | `/api/ai/status` | Configured provider/model, latest sanitized failure, provider rate-limit remaining/reset headers, and cooldown end; never key material |
 | POST | `/api/auth/signup` | Public. `{email,password,name}` → `{token,user:{id,name,email,role}}`; role is always `FAN` |
 | POST | `/api/auth/login` | Public. `{email,password}` → `{token,user:{id,name,email,role}}` |
 | GET | `/api/matches` | Match summaries |
@@ -17,7 +17,7 @@ The backend listens on port 8080 by default. The production Compose frontend pro
 | GET | `/api/matches/{id}/leaderboard` | Ranked users, points and correct prediction counts |
 | GET | `/api/matches/{id}/chat` | Latest 50 stored messages |
 | POST | `/api/matches/{id}/chat` | Bearer token required. `{text}`; 422 when blocked, 429 above limit |
-| GET | `/api/matches/{id}/commentary` | Latest 60 commentary job states and available lines |
+| GET | `/api/matches/{id}/commentary` | Latest 60 lines. `DONE` is AI-generated; `FALLBACK` is a verified-data line used while provider quota is exhausted. |
 | POST | `/api/matches/{id}/ask` | Answer based on current innings statistics |
 | POST | `/api/matches/{id}/simulate` | ADMIN bearer token required; advances the `demo` simulator by one saved delivery |
 | GET | `/api/admin/matches/{id}/simulator` | ADMIN bearer token required; reads whether automatic demo scoring is enabled |

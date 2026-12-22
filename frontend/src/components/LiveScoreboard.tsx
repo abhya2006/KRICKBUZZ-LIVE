@@ -103,6 +103,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
                 <p className="mt-1 text-sm font-semibold text-white">{commentary[ball.sequence]?.commentary ?? ball.commentary}</p>
                 <p className="mt-1 text-xs text-slate-400">{ball.bowlerName} to {ball.batsmanName}</p>
                 {commentary[ball.sequence]?.status === 'DONE' && <p className="mt-1 text-xs text-slate-500">AI commentary</p>}
+                {commentary[ball.sequence]?.status === 'FALLBACK' && <p className="mt-1 text-xs text-slate-500">Score-based commentary · AI quota unavailable</p>}
               </div>
             </li>)}
           </ol>}

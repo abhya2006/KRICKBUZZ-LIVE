@@ -58,6 +58,14 @@ public class CommentaryWorker {
                     store.failed(job);
                 }
             }
+        } catch (GeminiException ex) {
+            if (ex.rateLimited()) {
+                log.warn("AI commentary quota reached; saving verified-data fallback for {} balls", jobs.size());
+                jobs.forEach(job -> store.completeFallback(job, CommentaryTemplate.renderFallback(job.facts())));
+            } else {
+                log.warn("Commentary batch generation failed for {} balls: {}", jobs.size(), ex.getMessage());
+                jobs.forEach(store::failed);
+            }
         } catch (RuntimeException ex) {
             log.warn("Commentary batch generation failed for {} balls: {}", jobs.size(), ex.getMessage());
             jobs.forEach(store::failed);

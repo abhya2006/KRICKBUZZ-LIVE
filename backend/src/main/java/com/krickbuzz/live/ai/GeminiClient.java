@@ -31,6 +31,7 @@ public class GeminiClient {
     private volatile String tokensRemaining;
     private volatile String requestsReset;
     private volatile String tokensReset;
+    private volatile Instant rateLimitedUntil;
 
     public GeminiClient(String key, String model, ObjectMapper json) {
         this("gemini", key, model, json);
@@ -51,14 +52,17 @@ public class GeminiClient {
 
     public ProviderStatus status() {
         return new ProviderStatus(provider, model, configured(), lastAttemptAt, lastSuccessAt, lastFailure,
-                retryAfterSeconds, requestsRemaining, tokensRemaining, requestsReset, tokensReset);
+                retryAfterSeconds, requestsRemaining, tokensRemaining, requestsReset, tokensReset, rateLimitedUntil);
     }
+
+    public boolean rateLimited() { return rateLimitedUntil != null && rateLimitedUntil.isAfter(Instant.now()); }
 
     public Map<String, String> templates(String instruction, Map<String, String> facts) {
         return templates(instruction, facts, facts.keySet());
     }
 
     public Map<String, String> templates(String instruction, Map<String, String> facts, Set<String> fields) {
+        if (rateLimited()) throw new GeminiException(true, provider + " is temporarily rate limited", true);
         lastAttemptAt = Instant.now();
         if (!configured()) {
             lastFailure = "Provider key is not configured";
@@ -96,7 +100,13 @@ public class GeminiClient {
             tokensReset = response.headers().firstValue("x-ratelimit-reset-tokens").orElse(null);
             if (response.statusCode() / 100 != 2) {
                 lastFailure = "Provider returned HTTP " + response.statusCode();
-                throw new GeminiException(true, provider + " returned HTTP " + response.statusCode());
+                boolean limited = response.statusCode() == 429;
+                if (limited) {
+                    long seconds = response.headers().firstValue("retry-after").map(GeminiClient::parseRetryAfter)
+                            .orElseGet(() -> parseReset(requestsReset));
+                    rateLimitedUntil = Instant.now().plusSeconds(Math.max(30, Math.min(seconds, 86_400)));
+                }
+                throw new GeminiException(true, provider + " returned HTTP " + response.statusCode(), limited);
             }
             JsonNode root = json.readTree(response.body());
             String responseText;
@@ -135,5 +145,20 @@ public class GeminiClient {
     public record ProviderStatus(String provider, String model, boolean configured,
                                  Instant lastAttemptAt, Instant lastSuccessAt, String lastFailure,
                                  String retryAfterSeconds, String requestsRemaining, String tokensRemaining,
-                                 String requestsReset, String tokensReset) {}
+                                 String requestsReset, String tokensReset, Instant rateLimitedUntil) {}
+
+    private static long parseRetryAfter(String value) {
+        try { return Long.parseLong(value.trim()); } catch (NumberFormatException ignored) { return 300L; }
+    }
+
+    private static long parseReset(String value) {
+        if (value == null || value.isBlank()) return 300L;
+        var matcher = java.util.regex.Pattern.compile("(\\d+)(h|m|s)").matcher(value.toLowerCase(java.util.Locale.ROOT));
+        long total = 0;
+        while (matcher.find()) {
+            long amount = Long.parseLong(matcher.group(1));
+            total += amount * switch (matcher.group(2)) { case "h" -> 3600; case "m" -> 60; default -> 1; };
+        }
+        return total == 0 ? 300L : total;
+    }
 }

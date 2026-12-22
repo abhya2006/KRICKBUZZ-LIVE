@@ -92,6 +92,14 @@ public class CommentaryStore {
     }
 
     @Transactional
+    public void completeFallback(Job job, String commentary) {
+        jdbc.update("""
+            update ball_commentary_jobs set status='FALLBACK', commentary=?, claim_token=null, lease_until=null, updated_at=now()
+            where ball_id=? and claim_token=?
+            """, commentary, job.ballId(), job.token());
+    }
+
+    @Transactional
     public void failed(Job job) {
         jdbc.update("""
             update ball_commentary_jobs set status=case when attempts >= 5 then 'FAILED' else 'PENDING' end,

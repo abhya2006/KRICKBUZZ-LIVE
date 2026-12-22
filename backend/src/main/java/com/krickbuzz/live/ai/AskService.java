@@ -18,7 +18,7 @@ public class AskService {
         var verified = facts.verified(matchId, question);
         if (Integer.valueOf(0).equals(verified.cycle())) return "No deliveries are available for this match yet.";
         if (verified.values().isEmpty()) return "No matching statistics are available for this question. Ask about the current innings' top scorer, runs, wickets, overs or run rate.";
-        if (!gemini.configured()) {
+        if (!gemini.configured() || gemini.rateLimited()) {
             log.warn("Ask the Match AI provider is not configured; returning verified scoreboard facts");
             return scoreboardAnswer(verified);
         }

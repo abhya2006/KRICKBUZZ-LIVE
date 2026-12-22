@@ -2,7 +2,7 @@ import { apiFetch } from './client';
 
 export interface CommentaryLine {
   sequence: number;
-  status: 'PENDING' | 'PROCESSING' | 'DONE' | 'FAILED' | 'UNAVAILABLE';
+  status: 'PENDING' | 'PROCESSING' | 'DONE' | 'FALLBACK' | 'FAILED' | 'UNAVAILABLE';
   commentary: string | null;
 }
 
