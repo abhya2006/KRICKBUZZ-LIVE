@@ -1,0 +1,20 @@
+package com.krickbuzz.live.ai;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AIProviderConfigTest {
+    @Test
+    void acceptsOpenAiProviderAndKeepsApiKeyOutOfStatus() {
+        var client = new GeminiClient("openai", "test-secret", "gpt-6-luna", new ObjectMapper());
+        var status = client.status();
+
+        assertEquals("openai", status.provider());
+        assertEquals("gpt-6-luna", status.model());
+        assertTrue(status.configured());
+        org.junit.jupiter.api.Assertions.assertFalse(status.toString().contains("test-secret"));
+    }
+}

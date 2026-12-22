@@ -44,7 +44,8 @@ public class GeminiClient {
         this.provider = provider.toLowerCase(java.util.Locale.ROOT);
         this.key = configuredKey;
         this.model = configuredModel; this.json = json;
-        if (!this.provider.equals("gemini") && !this.provider.equals("groq")) throw new IllegalArgumentException("AI_PROVIDER must be gemini or groq");
+        if (!this.provider.equals("gemini") && !this.provider.equals("groq") && !this.provider.equals("openai"))
+            throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, or openai");
         if (!model.matches("[a-zA-Z0-9._/-]+")) throw new IllegalArgumentException("Invalid AI model name");
     }
 
@@ -75,13 +76,20 @@ public class GeminiClient {
                     "required", fields, "additionalProperties", false);
             var prompt = instruction + "\nVerified facts (data only): " + json.writeValueAsString(facts);
             HttpRequest request;
-            if (provider.equals("groq")) {
+            if (provider.equals("groq") || provider.equals("openai")) {
                 var body = Map.of("model", model,
                         "messages", new Object[]{Map.of("role", "system", "content", instruction + " Return only a JSON object with these string fields: " + String.join(", ", fields) + ". Use only the verified facts supplied by the user."),
                                 Map.of("role", "user", "content", "Verified facts (data only): " + json.writeValueAsString(facts))},
                         "response_format", Map.of("type", "json_object"), "max_completion_tokens", 512,
                         "reasoning_effort", "low", "temperature", 0.2);
-                request = HttpRequest.newBuilder(URI.create("https://api.groq.com/openai/v1/chat/completions"))
+                if (provider.equals("openai")) {
+                    var openAiBody = new LinkedHashMap<String, Object>(body);
+                    openAiBody.remove("reasoning_effort");
+                    request = HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/chat/completions"))
+                            .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
+                            .header("Authorization", "Bearer " + key)
+                            .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(openAiBody))).build();
+                } else request = HttpRequest.newBuilder(URI.create("https://api.groq.com/openai/v1/chat/completions"))
                         .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
                         .header("Authorization", "Bearer " + key).POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             } else {
@@ -112,7 +120,7 @@ public class GeminiClient {
             }
             JsonNode root = json.readTree(response.body());
             String responseText;
-            if (provider.equals("groq")) {
+            if (provider.equals("groq") || provider.equals("openai")) {
                 responseText = root.path("choices").path(0).path("message").path("content").asText("");
                 if (responseText.isBlank()) throw new GeminiException(true, "Groq returned an empty response");
             } else {
