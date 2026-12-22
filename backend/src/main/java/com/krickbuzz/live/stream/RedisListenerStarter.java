@@ -44,17 +44,17 @@ public class RedisListenerStarter {
             }
             if (!listener.isRunning()) listener.start();
         } catch (RuntimeException ex) {
-            log.warn("Redis delivery fanout is unavailable; PostgreSQL replay remains active: {}",
-                    ex.getClass().getSimpleName());
+            log.warn("Redis delivery fanout is unavailable; PostgreSQL replay remains active: {}: {}",
+                    ex.getClass().getSimpleName(), ex.getMessage());
             RedisMessageListenerContainer failed = container;
             container = null;
             if (failed != null) {
-                try { failed.stop(); } catch (RuntimeException ignored) { }
+                destroyQuietly(failed);
             }
         }
     }
 
-    private RedisMessageListenerContainer createContainer() {
+    RedisMessageListenerContainer createContainer() {
         var listener = new RedisMessageListenerContainer();
         listener.setConnectionFactory(factory);
         listener.setRecoveryInterval(5_000);
@@ -67,12 +67,28 @@ public class RedisListenerStarter {
                         UUID.fromString(parts[0]), sequence));
             } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) { }
         }, new ChannelTopic(RedisDeliveryBus.CHANNEL));
+        // This container is deliberately not a Spring bean because starting it
+        // during context refresh must never hold the HTTP server startup hostage.
+        // Initialize its internal subscriber/executors before starting it manually.
+        try {
+            listener.afterPropertiesSet();
+        } catch (Exception ex) {
+            throw new IllegalStateException("Could not initialize Redis message listener", ex);
+        }
         return listener;
     }
 
     @PreDestroy
     public void stop() {
         RedisMessageListenerContainer listener = container;
-        if (listener != null) listener.stop();
+        if (listener != null) destroyQuietly(listener);
+    }
+
+    private void destroyQuietly(RedisMessageListenerContainer listener) {
+        try {
+            listener.destroy();
+        } catch (Exception ex) {
+            log.debug("Redis listener cleanup failed: {}", ex.getMessage());
+        }
     }
 }
