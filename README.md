@@ -32,7 +32,7 @@ npm run dev
 
 Open [Match Centre](http://localhost:5173/matches/demo). The backend is at [localhost:8080](http://localhost:8080/api/health). Flyway applies migrations at startup. The simulator generates a delivery approximately every 2.5 seconds.
 
-Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. Chat posting fails closed with HTTP 503 when `GEMINI_API_KEY` is missing.
+Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. Chat uses Gemini moderation when available. If Gemini is unconfigured or quota-limited, a high-confidence local safety fallback blocks clear abuse while keeping ordinary chat available; this fallback is not a substitute for AI moderation.
 
 ## Builds and tests
 

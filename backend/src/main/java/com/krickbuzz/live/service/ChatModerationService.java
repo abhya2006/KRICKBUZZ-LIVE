@@ -12,11 +12,17 @@ import java.util.Set;
 @Service
 public class ChatModerationService {
     private final GeminiClient gemini;
-    public ChatModerationService(GeminiClient gemini) { this.gemini = gemini; }
+    private final ChatModerationFallback fallback;
+    public ChatModerationService(GeminiClient gemini, ChatModerationFallback fallback) {
+        this.gemini = gemini;
+        this.fallback = fallback;
+    }
 
     public void requireAllowed(String text) {
-        if (!gemini.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "AI chat moderation is not configured on the server.");
+        if (!gemini.configured()) {
+            fallback.requireAllowed(text);
+            return;
+        }
         try {
             String result = gemini.templates("Classify this user message for a public cricket fan chat. " +
                     "Return ALLOW only for ordinary non-abusive, non-hateful, non-threatening, non-sexual and non-spam chat. " +
@@ -26,7 +32,7 @@ public class ChatModerationService {
             if (!"ALLOW".equalsIgnoreCase(result == null ? "" : result.trim()))
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "This message was blocked by chat moderation.");
         } catch (GeminiException ex) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI chat moderation is temporarily unavailable.");
+            fallback.requireAllowed(text);
         }
     }
 }

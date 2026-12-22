@@ -15,7 +15,7 @@ The backend listens on port 8080 by default. The production Compose frontend pro
 | POST | `/api/matches/{id}/predictions` | Bearer token required. `{innings,over,bucket}` with `0-5`, `6-10`, or `11+` |
 | GET | `/api/matches/{id}/leaderboard` | Ranked users, points and correct prediction counts |
 | GET | `/api/matches/{id}/chat` | Latest 50 stored messages |
-| POST | `/api/matches/{id}/chat` | Bearer token required. `{text}`; 422 when blocked, 429 above limit, 503 when moderation is not configured |
+| POST | `/api/matches/{id}/chat` | Bearer token required. `{text}`; 422 when blocked, 429 above limit |
 | GET | `/api/matches/{id}/commentary` | Latest 60 commentary job states and available lines |
 | POST | `/api/matches/{id}/ask` | Answer based on current innings statistics |
 | POST | `/api/matches/{id}/simulate` | ADMIN bearer token required; advances the `demo` simulator by one saved delivery |
@@ -25,7 +25,7 @@ Ask accepts JSON `{"question":"Who is the top scorer?"}` and returns `{"answer":
 
 Connect to `/ws?matchId=demo&since=0` for individual delivery JSON messages. Reconnect with the last received sequence to replay committed deliveries. Each delivery includes `type: "ball"`, `seq`, `sequence`, `cycle`, `innings`, `overNumber`, `ballNumber`, `legal`, `runs`, `extras`, `inningsRuns`, `inningsWickets`, `legalBalls`, `overs` and `runRate`.
 
-Connect to `/ws/chat?matchId=demo` for recent-message snapshots when stored messages change.
+Connect to `/ws/chat?matchId=demo` for recent-message snapshots when stored messages change. Committed messages push an immediate local wake-up; one-second PostgreSQL reconciliation recovers missed wake-ups. Gemini is the primary moderator. When unavailable, a high-confidence local fallback blocks explicit abuse but cannot match a full language model's coverage.
 
 ## Win probability model training
 
@@ -33,4 +33,4 @@ The training endpoint expects multipart form field `file` and header `X-Training
 
 Signup always creates FAN users. An operator account is created or promoted at backend startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`; those values never come from signup input. JWTs are signed with `JWT_SECRET` and expire according to `JWT_TTL`. Passwords are stored with BCrypt. The `demo` simulator endpoint and `/api/admin/**` endpoints require the ADMIN role.
 
-Prediction submission takes a pessimistic lock on the match row before checking the next open over. The unique database index rejects duplicate user predictions for a match cycle, innings and over. Chat rate limits use a PostgreSQL advisory lock and a sliding ten-second timestamp window so the limit also holds across API instances. Chat moderation calls Gemini and fails closed when no key is configured.
+Prediction submission takes a pessimistic lock on the match row before checking the next open over. The unique database index rejects duplicate user predictions for a match cycle, innings and over. Chat rate limits use a PostgreSQL advisory lock and a sliding ten-second timestamp window so the limit also holds across API instances. Chat moderation calls Gemini when configured and available, then applies a high-confidence local fallback during provider outages.
