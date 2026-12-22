@@ -56,6 +56,9 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   const parsed: unknown = isJson ? await response.json().catch(() => null) : await response.text().catch(() => '');
 
   if (!response.ok) {
+    if (response.status === 401 && !/^\/?auth\/(login|signup)$/.test(path)) {
+      window.dispatchEvent(new Event('krickbuzz:unauthorized'));
+    }
     const message =
       parsed !== null && typeof parsed === 'object' && 'message' in parsed && typeof parsed.message === 'string' && parsed.message
         ? parsed.message
