@@ -26,6 +26,11 @@ public class GeminiClient {
     private volatile Instant lastAttemptAt;
     private volatile Instant lastSuccessAt;
     private volatile String lastFailure;
+    private volatile String retryAfterSeconds;
+    private volatile String requestsRemaining;
+    private volatile String tokensRemaining;
+    private volatile String requestsReset;
+    private volatile String tokensReset;
 
     public GeminiClient(String key, String model, ObjectMapper json) {
         this("gemini", key, model, json);
@@ -45,7 +50,8 @@ public class GeminiClient {
     public boolean configured() { return key != null && !key.isBlank(); }
 
     public ProviderStatus status() {
-        return new ProviderStatus(provider, model, configured(), lastAttemptAt, lastSuccessAt, lastFailure);
+        return new ProviderStatus(provider, model, configured(), lastAttemptAt, lastSuccessAt, lastFailure,
+                retryAfterSeconds, requestsRemaining, tokensRemaining, requestsReset, tokensReset);
     }
 
     public Map<String, String> templates(String instruction, Map<String, String> facts) {
@@ -83,6 +89,11 @@ public class GeminiClient {
                         .header("x-goog-api-key", key).POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             }
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            retryAfterSeconds = response.headers().firstValue("retry-after").orElse(null);
+            requestsRemaining = response.headers().firstValue("x-ratelimit-remaining-requests").orElse(null);
+            tokensRemaining = response.headers().firstValue("x-ratelimit-remaining-tokens").orElse(null);
+            requestsReset = response.headers().firstValue("x-ratelimit-reset-requests").orElse(null);
+            tokensReset = response.headers().firstValue("x-ratelimit-reset-tokens").orElse(null);
             if (response.statusCode() / 100 != 2) {
                 lastFailure = "Provider returned HTTP " + response.statusCode();
                 throw new GeminiException(true, provider + " returned HTTP " + response.statusCode());
@@ -122,5 +133,7 @@ public class GeminiClient {
     }
 
     public record ProviderStatus(String provider, String model, boolean configured,
-                                 Instant lastAttemptAt, Instant lastSuccessAt, String lastFailure) {}
+                                 Instant lastAttemptAt, Instant lastSuccessAt, String lastFailure,
+                                 String retryAfterSeconds, String requestsRemaining, String tokensRemaining,
+                                 String requestsReset, String tokensReset) {}
 }
