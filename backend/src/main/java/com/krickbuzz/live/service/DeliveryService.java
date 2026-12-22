@@ -32,8 +32,9 @@ public class DeliveryService {
     private final InningsSummaryService summaries;
     private final PlayerRoster roster;
     private final ApplicationEventPublisher events;
+    private final SimulatorControlService simulatorControl;
 
-    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary, InningsSummaryService summaries, PlayerRoster roster, ApplicationEventPublisher events) {
+    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary, InningsSummaryService summaries, PlayerRoster roster, ApplicationEventPublisher events, SimulatorControlService simulatorControl) {
         this.matches = matches;
         this.balls = balls;
         this.generator = generator;
@@ -42,15 +43,35 @@ public class DeliveryService {
         this.summaries = summaries;
         this.roster = roster;
         this.events = events;
+        this.simulatorControl = simulatorControl;
     }
 
     @Transactional
     public DeliveryDto simulateDemo() {
         // The match row lock serializes writers across application instances.
         Match match = matches.findForSimulation("demo").orElseThrow(() -> new MatchNotFoundException("demo"));
+        return record(match, generator.next(), null);
+    }
+
+    @Transactional
+    public DeliveryDto simulateAutomatic() {
+        Match match = matches.findForSimulation("demo").orElseThrow(() -> new MatchNotFoundException("demo"));
+        if (!simulatorControl.isAutomaticEnabled(match.getId())) return null;
+        return record(match, generator.next(), null);
+    }
+
+    @Transactional
+    public DeliveryDto recordManualDemo(DeliveryOutcome outcome, String dismissedPlayer) {
+        Match match = matches.findForSimulation("demo").orElseThrow(() -> new MatchNotFoundException("demo"));
+        if (simulatorControl.isAutomaticEnabled(match.getId()))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "Pause automatic simulation before entering manual deliveries.");
+        return record(match, outcome, dismissedPlayer);
+    }
+
+    private DeliveryDto record(Match match, DeliveryOutcome outcome, String dismissedPlayer) {
         Ball previous = balls.findTopByMatchIdOrderBySequenceNumberDesc(match.getId()).orElse(null);
         ScoreState before = ScoreState.beforeNext(previous);
-        DeliveryOutcome outcome = generator.next();
         ScoreState after = before.apply(outcome);
         Ball ball = new Ball();
         ball.setMatch(match);
@@ -71,7 +92,8 @@ public class DeliveryService {
         ball.setBatsmanName(pair.striker());
         ball.setNonStrikerName(pair.nonStriker());
         ball.setBowlerName(PlayerRotation.bowler(before.nextOver(), bowling));
-        if (outcome.wicket()) ball.setDismissedPlayer(ball.getBatsmanName());
+        if (outcome.wicket()) ball.setDismissedPlayer(dismissedPlayer == null || dismissedPlayer.isBlank()
+                ? ball.getBatsmanName() : dismissedPlayer.trim());
         ball.setInningsRuns(after.runs());
         ball.setInningsWickets(after.wickets());
         ball.setLegalBalls(after.legalBalls());
@@ -139,3 +161,4 @@ public class DeliveryService {
 
     public record MatchRef(UUID id, String publicId) {}
 }
+

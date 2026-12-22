@@ -34,6 +34,8 @@ Open [Match Centre](http://localhost:5173/matches/demo). The backend is at [loca
 
 Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. Chat uses Gemini moderation when available. If Gemini is unconfigured or quota-limited, a high-confidence local safety fallback blocks clear abuse while keeping ordinary chat available; this fallback is not a substitute for AI moderation.
 
+The ADMIN match-control page can configure both teams' batting/bowling orders, pause the always-live demo generator and record manual deliveries (batter runs, extras and wickets). Manual deliveries use the same PostgreSQL transaction, sequence assignment, score calculation and WebSocket notification as generated deliveries. Pause automatic scoring before operating a manually scored match.
+
 ## Builds and tests
 
 ```powershell
@@ -85,3 +87,4 @@ The simulator runs one demo match in repeated two-innings cycles. The deployment
 
 See [Live video setup](docs/LIVE_BROADCAST.md) for connecting an authorized
 YouTube broadcast to the demo Match Centre.
+

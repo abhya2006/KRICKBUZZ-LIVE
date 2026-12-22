@@ -26,10 +26,9 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health", "/api/auth/**", "/ws/**", "/", "/assets/**", "/live.*", "/match-centre", "/matches/**", "/login", "/signup").permitAll()
+                        .requestMatchers("/api/health", "/api/auth/**", "/api/matches/*/ask", "/ws/**", "/", "/assets/**", "/live.*", "/match-centre", "/matches/**", "/login", "/signup").permitAll()
                         .requestMatchers("/api/admin/**", "/api/matches/*/simulate").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/**").permitAll()
-                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/matches/*/ask").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, ex) -> writeError(response, json, 401, "Authentication required."))
@@ -44,3 +43,4 @@ public class SecurityConfig {
         json.writeValue(response.getOutputStream(), Map.of("message", message));
     }
 }
+

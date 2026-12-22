@@ -19,6 +19,11 @@ The backend listens on port 8080 by default. The production Compose frontend pro
 | GET | `/api/matches/{id}/commentary` | Latest 60 commentary job states and available lines |
 | POST | `/api/matches/{id}/ask` | Answer based on current innings statistics |
 | POST | `/api/matches/{id}/simulate` | ADMIN bearer token required; advances the `demo` simulator by one saved delivery |
+| GET | `/api/admin/matches/{id}/simulator` | ADMIN bearer token required; reads whether automatic demo scoring is enabled |
+| PUT | `/api/admin/matches/{id}/simulator` | ADMIN bearer token required; `{ "enabled": false }` pauses automatic scoring so an operator can enter a real delivery |
+| POST | `/api/admin/matches/{id}/deliveries` | ADMIN bearer token required; when auto scoring is paused, manually records `{ "runs": 4, "extras": 0, "extraType": null, "dismissalType": null, "dismissedPlayer": null }` through the same sequence, score and WebSocket pipeline |
+| GET | `/api/admin/matches/{id}/roster` | ADMIN bearer token required; current batting and bowling orders for both sides |
+| PUT | `/api/admin/matches/{id}/roster` | ADMIN bearer token required; replaces each side's 11-player batting order and five-player bowling order; names must be unique and bowlers must belong to their side |
 | POST | `/api/admin/ml/training-data` | Import and retrain the win probability model from historical chase snapshots |
 
 Ask accepts JSON `{"question":"Who is the top scorer?"}` and returns `{"answer":"..."}`. Supported topics include top scorer, runs, wickets, overs and run rate. Empty or oversized questions return 400. Missing Gemini configuration returns 503 for requests needing generated text. Provider or generated-text failures return 502. Questions without available matching statistics receive a data-unavailable response.
@@ -34,3 +39,4 @@ The training endpoint expects multipart form field `file` and header `X-Training
 Signup always creates FAN users. An operator account is created or promoted at backend startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`; those values never come from signup input. JWTs are signed with `JWT_SECRET` and expire according to `JWT_TTL`. Passwords are stored with BCrypt. The `demo` simulator endpoint and `/api/admin/**` endpoints require the ADMIN role.
 
 Prediction submission takes a pessimistic lock on the match row before checking the next open over. The unique database index rejects duplicate user predictions for a match cycle, innings and over. Chat rate limits use a PostgreSQL advisory lock and a sliding ten-second timestamp window so the limit also holds across API instances. Chat moderation calls Gemini when configured and available, then applies a high-confidence local fallback during provider outages.
+

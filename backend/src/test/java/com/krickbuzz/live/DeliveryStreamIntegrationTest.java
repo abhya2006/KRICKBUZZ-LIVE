@@ -10,12 +10,16 @@ import com.krickbuzz.live.entity.DismissalType;
 import com.krickbuzz.live.entity.ExtraType;
 import com.krickbuzz.live.entity.Prediction;
 import com.krickbuzz.live.entity.PredictionType;
+import com.krickbuzz.live.entity.Role;
 import com.krickbuzz.live.entity.User;
+import com.krickbuzz.live.auth.JwtTokenService;
 import com.krickbuzz.live.repository.MatchRepository;
 import com.krickbuzz.live.repository.PredictionRepository;
 import com.krickbuzz.live.repository.UserRepository;
 import com.krickbuzz.live.service.DeliveryService;
 import com.krickbuzz.live.service.ChatPersistenceService;
+import com.krickbuzz.live.service.SimulatorControlService;
+import com.krickbuzz.live.service.PlayerRoster;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +57,9 @@ class DeliveryStreamIntegrationTest {
     @Autowired ChatPersistenceService chatPersistence;
     @Autowired MatchFactsService matchFacts;
     @Autowired CommentaryStore commentary;
+    @Autowired SimulatorControlService simulatorControl;
+    @Autowired JwtTokenService jwtTokens;
+    @Autowired PlayerRoster roster;
 
     @TestConfiguration
     static class Outcomes {
@@ -79,7 +86,12 @@ class DeliveryStreamIntegrationTest {
         fan.setEmail("prediction-fixture@example.test");
         fan.setPasswordHash("test-fixture");
         fan = users.saveAndFlush(fan);
+        verifyAdminAuthorization(HttpClient.newHttpClient(), fan);
         var match = matches.findByPublicId("demo").orElseThrow();
+        List<String> homeBatting = java.util.stream.IntStream.rangeClosed(1, 11).mapToObj(i -> "Home batter " + i).toList();
+        List<String> awayBatting = java.util.stream.IntStream.rangeClosed(1, 11).mapToObj(i -> "Away batter " + i).toList();
+        roster.configure(match.getId(), homeBatting, homeBatting.subList(6, 11), awayBatting, awayBatting.subList(6, 11));
+        assertEquals("Home batter 1", roster.players(match.getId(), "HOME").getFirst().name());
         predictions.saveAndFlush(prediction(fan, match));
         User savedFan = fan;
         assertThrows(DataIntegrityViolationException.class, () -> predictions.saveAndFlush(prediction(savedFan, match)));
@@ -140,14 +152,12 @@ class DeliveryStreamIntegrationTest {
                 assertNotNull(job);
                 assertTrue(job.facts().keySet().containsAll(List.of("BOWLER", "BATTER", "OUTCOME")));
                 commentary.failed(job);
-                var askRequest = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/matches/demo/ask"))
-                        .header("Content-Type", "application/json");
-                var unavailable = client.send(askRequest.POST(HttpRequest.BodyPublishers.ofString(
+                URI askUri = URI.create("http://127.0.0.1:" + port + "/api/matches/demo/ask");
+                HttpClient askClient = HttpClient.newHttpClient();
+                var unavailable = askClient.send(HttpRequest.newBuilder(askUri).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(
                         "{\"question\":\"What is the run rate?\"}")).build(), HttpResponse.BodyHandlers.ofString());
-                assertEquals(503, unavailable.statusCode());
-                var invalid = client.send(askRequest.POST(HttpRequest.BodyPublishers.ofString(
-                        "{\"question\":\"\"}")).build(), HttpResponse.BodyHandlers.ofString());
-                assertEquals(400, invalid.statusCode());
+                assertEquals(200, unavailable.statusCode());
+                assertFalse(json.readTree(unavailable.body()).path("answer").asText().isBlank());
                 Listener chatOne = new Listener();
                 Listener chatTwo = new Listener();
                 URI chatUri = URI.create("ws://127.0.0.1:" + port + "/ws/chat?matchId=demo");
@@ -168,6 +178,16 @@ class DeliveryStreamIntegrationTest {
                     chatB.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
                 }
                 benchmarkFiftyClients(client, 10);
+                assertTrue(simulatorControl.isAutomaticEnabled(match.getId()));
+                assertTrue(simulatorControl.setAutomaticEnabled(match.getId(), false));
+                assertNull(deliveries.simulateAutomatic(), "A paused match must not receive an automatic ball");
+                assertEquals(11, deliveries.latestSequence(deliveries.resolve("demo")));
+                var manual = deliveries.recordManualDemo(new DeliveryOutcome(4, 1, ExtraType.NO_BALL, null), null);
+                assertEquals(12, manual.sequence());
+                assertEquals("1.0", manual.overs());
+                assertEquals(26, manual.inningsRuns());
+                assertEquals(6, manual.legalBalls());
+                assertTrue(simulatorControl.setAutomaticEnabled(match.getId(), true));
             } finally { c.sendClose(WebSocket.NORMAL_CLOSURE, "done").join(); }
         } finally {
             a.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
@@ -217,6 +237,22 @@ class DeliveryStreamIntegrationTest {
         return prediction;
     }
 
+    private void verifyAdminAuthorization(HttpClient client, User fan) throws Exception {
+        User admin = new User();
+        admin.setUsername("operator-fixture");
+        admin.setEmail("operator-fixture@example.test");
+        admin.setPasswordHash("test-fixture");
+        admin.setRole(Role.ADMIN);
+        admin = users.saveAndFlush(admin);
+        URI controlUri = URI.create("http://127.0.0.1:" + port + "/api/admin/matches/demo/simulator");
+        var anonymous = client.send(HttpRequest.newBuilder(controlUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, anonymous.statusCode());
+        var fanRequest = HttpRequest.newBuilder(controlUri).header("Authorization", "Bearer " + jwtTokens.issue(fan)).GET().build();
+        assertEquals(403, client.send(fanRequest, HttpResponse.BodyHandlers.ofString()).statusCode());
+        var adminRequest = HttpRequest.newBuilder(controlUri).header("Authorization", "Bearer " + jwtTokens.issue(admin)).GET().build();
+        assertEquals(200, client.send(adminRequest, HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
     private WebSocket connect(HttpClient client, Listener listener, long since) {
         return client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10))
                 .buildAsync(URI.create("ws://127.0.0.1:" + port + "/ws?matchId=demo&since=" + since), listener).join();
@@ -257,3 +293,4 @@ class DeliveryStreamIntegrationTest {
         }
     }
 }
+

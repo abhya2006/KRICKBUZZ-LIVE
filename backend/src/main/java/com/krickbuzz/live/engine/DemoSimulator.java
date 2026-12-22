@@ -13,5 +13,6 @@ public class DemoSimulator {
     public DemoSimulator(DeliveryService deliveries) { this.deliveries = deliveries; }
 
     @Scheduled(fixedRate = 2500)
-    public void tick() { deliveries.simulateDemo(); }
+    public void tick() { deliveries.simulateAutomatic(); }
 }
+

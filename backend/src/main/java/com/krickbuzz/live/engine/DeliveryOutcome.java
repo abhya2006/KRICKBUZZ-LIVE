@@ -8,7 +8,10 @@ public record DeliveryOutcome(int runs, int extras, ExtraType extraType, Dismiss
         if (runs < 0 || extras < 0 || (extraType == null && extras != 0)
                 || ((extraType == ExtraType.WIDE || extraType == ExtraType.NO_BALL) && extras < 1)
                 || (extraType == ExtraType.WIDE && runs != 0)
-                || (dismissal != null && (extraType == ExtraType.WIDE || extraType == ExtraType.NO_BALL))) {
+                || ((extraType == ExtraType.BYE || extraType == ExtraType.LEG_BYE) && runs != 0)
+                || (extraType == ExtraType.WIDE && dismissal != null
+                    && dismissal != DismissalType.RUN_OUT && dismissal != DismissalType.STUMPED)
+                || (extraType == ExtraType.NO_BALL && dismissal != null && dismissal != DismissalType.RUN_OUT)) {
             throw new IllegalArgumentException("Invalid delivery outcome");
         }
     }
@@ -21,3 +24,4 @@ public record DeliveryOutcome(int runs, int extras, ExtraType extraType, Dismiss
         return dismissal != null;
     }
 }
+
