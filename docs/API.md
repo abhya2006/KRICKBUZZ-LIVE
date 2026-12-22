@@ -5,6 +5,7 @@ The backend listens on port 8080 by default. The production Compose frontend pro
 | Method | Path | Response |
 | --- | --- | --- |
 | GET | `/api/health` | `{"status":"ok"}` |
+| GET | `/api/ai/status` | Configured provider/model and latest call timestamps; sanitized failure status only, never key material |
 | POST | `/api/auth/signup` | Public. `{email,password,name}` → `{token,user:{id,name,email,role}}`; role is always `FAN` |
 | POST | `/api/auth/login` | Public. `{email,password}` → `{token,user:{id,name,email,role}}` |
 | GET | `/api/matches` | Match summaries |
@@ -26,11 +27,11 @@ The backend listens on port 8080 by default. The production Compose frontend pro
 | PUT | `/api/admin/matches/{id}/roster` | ADMIN bearer token required; replaces each side's 11-player batting order and five-player bowling order; names must be unique and bowlers must belong to their side |
 | POST | `/api/admin/ml/training-data` | Import and retrain the win probability model from historical chase snapshots |
 
-Ask accepts JSON `{"question":"Who is the top scorer?"}` and returns `{"answer":"..."}`. Supported topics include top scorer, runs, wickets, overs and run rate. Empty or oversized questions return 400. Missing Gemini configuration returns 503 for requests needing generated text. Provider or generated-text failures return 502. Questions without available matching statistics receive a data-unavailable response.
+Ask accepts JSON `{"question":"Who is the top scorer?"}` and returns `{"answer":"..."}`. Supported topics include top scorer, runs, wickets, overs and run rate. Empty or oversized questions return 400. If provider wording is unavailable, the response uses verified PostgreSQL facts and says so. Check `GET /api/ai/status` for the provider's latest sanitized failure state.
 
 Connect to `/ws?matchId=demo&since=0` for individual delivery JSON messages. Reconnect with the last received sequence to replay committed deliveries. Each delivery includes `type: "ball"`, `seq`, `sequence`, `cycle`, `innings`, `overNumber`, `ballNumber`, `legal`, `runs`, `extras`, `inningsRuns`, `inningsWickets`, `legalBalls`, `overs` and `runRate`.
 
-Connect to `/ws/chat?matchId=demo` for recent-message snapshots when stored messages change. Committed messages push an immediate local wake-up; one-second PostgreSQL reconciliation recovers missed wake-ups. Gemini is the primary moderator. When unavailable, a high-confidence local fallback blocks explicit abuse but cannot match a full language model's coverage.
+Connect to `/ws/chat?matchId=demo` for recent-message snapshots when stored messages change. Committed messages push an immediate local wake-up; one-second PostgreSQL reconciliation recovers missed wake-ups. The configured AI provider is the primary moderator. When unavailable, a high-confidence local fallback blocks explicit abuse but cannot match a full language model's coverage.
 
 ## Win probability model training
 

@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +23,9 @@ public class GeminiClient {
     private final String model;
     private final ObjectMapper json;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private volatile Instant lastAttemptAt;
+    private volatile Instant lastSuccessAt;
+    private volatile String lastFailure;
 
     public GeminiClient(String key, String model, ObjectMapper json) {
         this("gemini", key, model, json);
@@ -40,12 +44,20 @@ public class GeminiClient {
 
     public boolean configured() { return key != null && !key.isBlank(); }
 
+    public ProviderStatus status() {
+        return new ProviderStatus(provider, model, configured(), lastAttemptAt, lastSuccessAt, lastFailure);
+    }
+
     public Map<String, String> templates(String instruction, Map<String, String> facts) {
         return templates(instruction, facts, facts.keySet());
     }
 
     public Map<String, String> templates(String instruction, Map<String, String> facts, Set<String> fields) {
-        if (!configured()) throw new GeminiException(false, provider + " is not configured");
+        lastAttemptAt = Instant.now();
+        if (!configured()) {
+            lastFailure = "Provider key is not configured";
+            throw new GeminiException(false, provider + " is not configured");
+        }
         try {
             Map<String, Object> properties = new LinkedHashMap<>();
             fields.forEach(name -> properties.put(name, Map.of("type", "string")));
@@ -71,7 +83,10 @@ public class GeminiClient {
                         .header("x-goog-api-key", key).POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             }
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() / 100 != 2) throw new GeminiException(true, provider + " returned HTTP " + response.statusCode());
+            if (response.statusCode() / 100 != 2) {
+                lastFailure = "Provider returned HTTP " + response.statusCode();
+                throw new GeminiException(true, provider + " returned HTTP " + response.statusCode());
+            }
             JsonNode root = json.readTree(response.body());
             String responseText;
             if (provider.equals("groq")) {
@@ -92,11 +107,20 @@ public class GeminiClient {
                 if (!result.path(field).isTextual()) throw new GeminiException(true, "Invalid AI response");
                 templates.put(field, result.path(field).asText());
             }
+            lastSuccessAt = Instant.now();
+            lastFailure = null;
             return templates;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            lastFailure = "Provider request interrupted";
             throw new GeminiException(true, "Gemini request interrupted");
         } catch (GeminiException ex) { throw ex;
-        } catch (Exception ex) { throw new GeminiException(true, "Gemini request failed or timed out"); }
+        } catch (Exception ex) {
+            lastFailure = ex instanceof java.net.http.HttpTimeoutException ? "Provider request timed out" : "Provider returned an invalid response";
+            throw new GeminiException(true, "AI request failed or timed out");
+        }
     }
+
+    public record ProviderStatus(String provider, String model, boolean configured,
+                                 Instant lastAttemptAt, Instant lastSuccessAt, String lastFailure) {}
 }
