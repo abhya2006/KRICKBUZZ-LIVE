@@ -28,4 +28,11 @@ class FactTemplateTest {
         assertThrows(GeminiException.class,
                 () -> FactTemplate.renderStatistic("The winning over is {VALUE}.", "TOP_OVER", "Over 17 produced 14 team runs"));
     }
+
+    @Test
+    void acceptsTheCommentaryWorkersConstrainedTemplate() {
+        assertEquals("The Henry Brooks bowls to Vihaan Rao: 1 run.",
+                FactTemplate.render("The {BOWLER} bowls to {BATTER}: {OUTCOME}.",
+                        Map.of("BOWLER", "Henry Brooks", "BATTER", "Vihaan Rao", "OUTCOME", "1 run")));
+    }
 }

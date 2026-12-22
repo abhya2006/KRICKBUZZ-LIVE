@@ -28,22 +28,32 @@ public class CommentaryStore {
 
     @Transactional
     public Job claim() {
+        return claim(true);
+    }
+
+    /** Claims either the newest live work or the oldest historical work. Two worker lanes
+     * keep current commentary near-live while steadily draining the migration backlog. */
+    @Transactional
+    public Job claim(boolean prioritizeNewest) {
         jdbc.update("""
             update ball_commentary_jobs set status='FAILED', claim_token=null, lease_until=null, updated_at=now()
             where status='PROCESSING' and lease_until <= now() and attempts >= 5
             """);
         UUID token = UUID.randomUUID();
-        List<UUID> ids = jdbc.query("""
+        String order = prioritizeNewest ? "desc" : "asc";
+        String sql = """
             with next as (
-              select ball_id from ball_commentary_jobs
+              select j.ball_id from ball_commentary_jobs j join balls b on b.id=j.ball_id
               where attempts < 5 and ((status='PENDING' and next_attempt_at <= now())
                 or (status='PROCESSING' and lease_until <= now()))
-              order by next_attempt_at, ball_id for update skip locked limit 1
+              order by b.sequence_number ORDER_DIRECTION, j.next_attempt_at
+              for update of j skip locked limit 1
             )
             update ball_commentary_jobs j set status='PROCESSING', attempts=j.attempts+1,
               claim_token=?, lease_until=now()+interval '60 seconds', updated_at=now()
             from next where j.ball_id=next.ball_id returning j.ball_id
-            """, (rs, n) -> rs.getObject(1, UUID.class), token);
+            """.replace("ORDER_DIRECTION", order);
+        List<UUID> ids = jdbc.query(sql, (rs, n) -> rs.getObject(1, UUID.class), token);
         if (ids.isEmpty()) return null;
         UUID id = ids.getFirst();
         Ball ball = balls.findById(id).orElseThrow();
