@@ -5,8 +5,10 @@ spring:
       max-request-size: 6MB
   task:
     scheduling:
+      # Live delivery reconciliation, chat refresh, commentary queue polling,
+      # and summary jobs must not starve one another when a burst of fans joins.
       pool:
-        size: 3
+        size: 8
   application:
     name: krickbuzz-live
 
@@ -75,6 +77,7 @@ app:
   gemini:
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    commentary-batch-delay: ${GEMINI_COMMENTARY_BATCH_DELAY:10000}
   cors:
     # Keep the deployed Vercel origin in the safe default as well as render.yaml.
     # This prevents websocket handshakes being rejected when a Blueprint variable

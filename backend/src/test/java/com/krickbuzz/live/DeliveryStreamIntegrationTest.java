@@ -198,6 +198,8 @@ class DeliveryStreamIntegrationTest {
             java.util.Arrays.sort(elapsed);
             System.out.printf("50-client local delivery completion: p50=%dms p95=%dms max=%dms (includes simulation and collection)%n",
                     elapsed[24], elapsed[47], elapsed[49]);
+            assertTrue(elapsed[47] <= 1000,
+                    "50-client p95 delivery must be <= 1000ms, was " + elapsed[47] + "ms");
         } finally {
             for (var socket : sockets) socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
             for (var future : pending) if (!future.isDone()) future.cancel(true);

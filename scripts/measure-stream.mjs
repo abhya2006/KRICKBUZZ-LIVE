@@ -59,7 +59,9 @@ try {
   }));
   console.log(JSON.stringify({ clients: count, instances: bases.length, events: samples.length,
     p50ms: percentile(.5), p95ms: percentile(.95), maxMs: samples.at(-1),
+    latencyTargetMet: percentile(.95) <= 1000,
     byInstance, reconnectReplay: 'passed' }, null, 2));
+  if (percentile(.95) > 1000) process.exitCode = 1;
 } finally {
   sockets.forEach(socket => socket.close());
 }

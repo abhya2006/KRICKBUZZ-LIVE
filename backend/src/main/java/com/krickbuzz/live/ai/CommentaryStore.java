@@ -35,6 +35,14 @@ public class CommentaryStore {
      * keep current commentary near-live while steadily draining the migration backlog. */
     @Transactional
     public Job claim(boolean prioritizeNewest) {
+        return claimBatch(prioritizeNewest, 1).stream().findFirst().orElse(null);
+    }
+
+    /** Claims a bounded set of jobs under one transaction so one model request can
+     * create separate verified commentary lines for several deliveries. */
+    @Transactional
+    public List<Job> claimBatch(boolean prioritizeNewest, int limit) {
+        if (limit < 1 || limit > 20) throw new IllegalArgumentException("Batch size must be between 1 and 20");
         jdbc.update("""
             update ball_commentary_jobs set status='FAILED', claim_token=null, lease_until=null, updated_at=now()
             where status='PROCESSING' and lease_until <= now() and attempts >= 5
@@ -47,17 +55,20 @@ public class CommentaryStore {
               where attempts < 5 and ((status='PENDING' and next_attempt_at <= now())
                 or (status='PROCESSING' and lease_until <= now()))
               order by b.sequence_number ORDER_DIRECTION, j.next_attempt_at
-              for update of j skip locked limit 1
+              for update of j skip locked limit ?
             )
             update ball_commentary_jobs j set status='PROCESSING', attempts=j.attempts+1,
               claim_token=?, lease_until=now()+interval '60 seconds', updated_at=now()
             from next where j.ball_id=next.ball_id returning j.ball_id
             """.replace("ORDER_DIRECTION", order);
-        List<UUID> ids = jdbc.query(sql, (rs, n) -> rs.getObject(1, UUID.class), token);
-        if (ids.isEmpty()) return null;
-        UUID id = ids.getFirst();
-        Ball ball = balls.findById(id).orElseThrow();
-        return new Job(id, token, facts(ball));
+        List<UUID> ids = jdbc.query(sql, (rs, n) -> rs.getObject(1, UUID.class), limit, token);
+        if (ids.isEmpty()) return List.of();
+        Map<UUID, Ball> byId = balls.findAllById(ids).stream().collect(java.util.stream.Collectors.toMap(Ball::getId, ball -> ball));
+        return ids.stream().map(id -> {
+            Ball ball = byId.get(id);
+            if (ball == null) throw new IllegalStateException("Claimed commentary delivery was not found");
+            return new Job(id, token, facts(ball));
+        }).toList();
     }
 
     private Map<String, String> facts(Ball ball) {
