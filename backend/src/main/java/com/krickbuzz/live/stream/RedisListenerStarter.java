@@ -3,33 +3,76 @@ package com.krickbuzz.live.stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
-import org.springframework.beans.factory.ObjectProvider;
+import jakarta.annotation.PreDestroy;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 /** Starts the optional Redis listener outside application startup and retries safely. */
 @Component
 @ConditionalOnProperty(name = "app.redis.enabled", havingValue = "true")
 public class RedisListenerStarter {
     private static final Logger log = LoggerFactory.getLogger(RedisListenerStarter.class);
-    private final ObjectProvider<RedisMessageListenerContainer> containers;
+    private final RedisConnectionFactory factory;
+    private final ApplicationEventPublisher events;
+    private volatile RedisMessageListenerContainer container;
 
-    public RedisListenerStarter(ObjectProvider<RedisMessageListenerContainer> containers) {
-        this.containers = containers;
+    public RedisListenerStarter(RedisConnectionFactory factory, ApplicationEventPublisher events) {
+        this.factory = factory;
+        this.events = events;
     }
 
     @Scheduled(initialDelayString = "${app.redis.listener-initial-delay:15000}",
             fixedDelayString = "${app.redis.listener-retry-delay:15000}")
     public void startOrRetry() {
-        RedisMessageListenerContainer container;
         try {
-            container = containers.getObject();
-            if (container.isRunning()) return;
-            container.start();
+            RedisMessageListenerContainer listener = container;
+            if (listener == null) {
+                synchronized (this) {
+                    listener = container;
+                    if (listener == null) {
+                        listener = createContainer();
+                        container = listener;
+                    }
+                }
+            }
+            if (!listener.isRunning()) listener.start();
         } catch (RuntimeException ex) {
             log.warn("Redis delivery fanout is unavailable; PostgreSQL replay remains active: {}",
                     ex.getClass().getSimpleName());
+            RedisMessageListenerContainer failed = container;
+            container = null;
+            if (failed != null) {
+                try { failed.stop(); } catch (RuntimeException ignored) { }
+            }
         }
+    }
+
+    private RedisMessageListenerContainer createContainer() {
+        var listener = new RedisMessageListenerContainer();
+        listener.setConnectionFactory(factory);
+        listener.setRecoveryInterval(5_000);
+        listener.setMaxSubscriptionRegistrationWaitingTime(5_000);
+        listener.addMessageListener((message, pattern) -> {
+            try {
+                String[] parts = new String(message.getBody(), StandardCharsets.UTF_8).split(":", 2);
+                long sequence = Long.parseLong(parts[1]);
+                if (sequence > 0) events.publishEvent(new DeliverySignalPublisher.LocalDeliverySignal(
+                        UUID.fromString(parts[0]), sequence));
+            } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) { }
+        }, new ChannelTopic(RedisDeliveryBus.CHANNEL));
+        return listener;
+    }
+
+    @PreDestroy
+    public void stop() {
+        RedisMessageListenerContainer listener = container;
+        if (listener != null) listener.stop();
     }
 }
