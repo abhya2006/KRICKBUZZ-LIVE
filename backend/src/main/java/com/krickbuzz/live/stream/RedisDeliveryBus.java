@@ -32,6 +32,10 @@ public class RedisDeliveryBus {
         RedisMessageListenerContainer deliveryListener(RedisConnectionFactory factory, ApplicationEventPublisher events) {
             var container = new RedisMessageListenerContainer();
             container.setConnectionFactory(factory);
+            // The container is resolved lazily by RedisListenerStarter after the API
+            // is ready, so an unavailable Redis endpoint cannot abort Spring startup.
+            container.setRecoveryInterval(5_000);
+            container.setMaxSubscriptionRegistrationWaitingTime(5_000);
             container.addMessageListener((message, pattern) -> {
                 try {
                     String[] parts = new String(message.getBody(), StandardCharsets.UTF_8).split(":", 2);
