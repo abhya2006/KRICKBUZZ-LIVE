@@ -1,6 +1,7 @@
 package com.krickbuzz.live;
 
 import com.krickbuzz.live.ai.FactTemplate;
+import com.krickbuzz.live.ai.CommentaryTemplate;
 import com.krickbuzz.live.ai.GeminiException;
 import org.junit.jupiter.api.Test;
 
@@ -34,5 +35,14 @@ class FactTemplateTest {
         assertEquals("The Henry Brooks bowls to Vihaan Rao: 1 run.",
                 FactTemplate.render("The {BOWLER} bowls to {BATTER}: {OUTCOME}.",
                         Map.of("BOWLER", "Henry Brooks", "BATTER", "Vihaan Rao", "OUTCOME", "1 run")));
+    }
+
+    @Test
+    void rendersEveryAllowlistedCommentaryStyleOnlyFromVerifiedFacts() {
+        var facts = Map.of("BOWLER", "Henry Brooks", "BATTER", "Vihaan Rao", "OUTCOME", "1 run");
+        assertEquals("Henry Brooks bowls to Vihaan Rao: 1 run.", CommentaryTemplate.render("BOWLER_TO_BATTER", facts));
+        assertEquals("Vihaan Rao faces Henry Brooks; 1 run.", CommentaryTemplate.render("BATTER_OUTCOME", facts));
+        assertEquals("Henry Brooks delivers against Vihaan Rao: 1 run.", CommentaryTemplate.render("BOWLER_OUTCOME", facts));
+        assertThrows(GeminiException.class, () -> CommentaryTemplate.render("An invented six", facts));
     }
 }

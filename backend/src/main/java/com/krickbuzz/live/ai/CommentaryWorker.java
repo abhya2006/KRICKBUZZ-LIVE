@@ -30,14 +30,11 @@ public class CommentaryWorker {
                     var job = store.claim(prioritizeNewest);
                     if (job == null) return;
                     try {
-                        var template = gemini.templates("Write one concise cricket commentary line. Return LINE using each " +
-                                "placeholder {BOWLER}, {BATTER}, {OUTCOME} exactly once. The only prose words allowed are " +
-                                "the, a, is, are, has, have, to, for, and, on, with, at, from, as, now, score, stands, " +
-                                "moves, takes, bowls, delivers, of, runs, wickets, overs, current, innings, top, scorer, " +
-                                "leading, batter, leader, leads, so, far, total, per, there, were, was, recorded, run, " +
-                                "in, this, over, by. Put all names, outcomes and numbers in placeholders. Do not add claims.",
-                                job.facts(), Set.of("LINE")).get("LINE");
-                        store.complete(job, FactTemplate.render(template, job.facts()));
+                        String style = gemini.templates("Choose exactly one STYLE token for a concise cricket " +
+                                "commentary line, based only on these verified delivery facts. Return exactly one of " +
+                                "BOWLER_TO_BATTER, BATTER_OUTCOME, or BOWLER_OUTCOME. Return no prose, names, numbers, " +
+                                "or punctuation.", job.facts(), Set.of("STYLE")).get("STYLE");
+                        store.complete(job, CommentaryTemplate.render(style, job.facts()));
                     } catch (RuntimeException ex) {
                         log.warn("Commentary generation failed for ball {}: {}", job.ballId(), ex.getMessage());
                         store.failed(job);

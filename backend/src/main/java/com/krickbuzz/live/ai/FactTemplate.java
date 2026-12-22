@@ -10,7 +10,7 @@ public final class FactTemplate {
     private static final Pattern SLOT = Pattern.compile("\\{([A-Z_]+)\\}");
     private static final Set<String> WORDS = Set.of("a", "an", "the", "to", "for", "and", "is", "are", "has", "have",
             "on", "with", "at", "from", "as", "now", "score", "stands", "moves", "takes", "bowls", "delivers", "against",
-            "of", "runs", "wickets", "overs", "rate", "current", "innings", "top", "scorer", "leading", "batter", "leader",
+            "of", "runs", "wickets", "overs", "rate", "current", "innings", "top", "scorer", "leading", "batter", "leader", "faces",
             "leads", "so", "far", "total", "per", "there", "were", "was", "recorded", "run", "in", "this", "over", "by");
     private FactTemplate() {}
 

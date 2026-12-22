@@ -3,6 +3,7 @@ services:
     name: krickbuzz-redis
     plan: free
     region: oregon
+    ipAllowList: [] # Internal Render services only; API and Redis share a region.
     maxmemoryPolicy: allkeys-lru
   - type: web
     name: krickbuzz-api
