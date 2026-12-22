@@ -1,12 +1,15 @@
 package com.krickbuzz.live.ai;
 
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
 public class AskService {
+    private static final Logger log = LoggerFactory.getLogger(AskService.class);
     private final MatchFactsService facts;
     private final GeminiClient gemini;
     public AskService(MatchFactsService facts, GeminiClient gemini) { this.facts = facts; this.gemini = gemini; }
@@ -15,7 +18,10 @@ public class AskService {
         var verified = facts.verified(matchId, question);
         if (Integer.valueOf(0).equals(verified.cycle())) return "No deliveries are available for this match yet.";
         if (verified.values().isEmpty()) return "No matching statistics are available for this question. Ask about the current innings' top scorer, runs, wickets, overs or run rate.";
-        if (!gemini.configured()) return scoreboardAnswer(verified);
+        if (!gemini.configured()) {
+            log.warn("Ask the Match AI provider is not configured; returning verified scoreboard facts");
+            return scoreboardAnswer(verified);
+        }
         try {
             var templates = gemini.templates("For each JSON field, write a short natural cricket answer about that field. " +
                     "Use the placeholder {VALUE} exactly once in each field. Use only simple connective words and " +
@@ -24,6 +30,7 @@ public class AskService {
                     templates.get(entry.getKey()), entry.getKey(), entry.getValue())).collect(Collectors.joining(" "));
             return "Cycle " + verified.cycle() + ", innings " + verified.innings() + ": " + lines;
         } catch (GeminiException ex) {
+            log.warn("Ask the Match AI provider failed; returning verified scoreboard facts: {}", ex.getMessage());
             return scoreboardAnswer(verified);
         }
     }
