@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "KRICKBUZZ LIVE — Cricket Match Centre",
+  "short_name": "KRICKBUZZ",
+  "description": "Live cricket scores and the match scorecard, with offline access to your last saved score.",
+  "start_url": "/matches/demo",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#030816",
+  "theme_color": "#030816",
+  "icons": [
+    { "src": "/icons/krickbuzz.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

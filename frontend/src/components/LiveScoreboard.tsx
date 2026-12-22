@@ -17,6 +17,7 @@ function initials(name: string) {
 
 export function LiveScoreboard({ match }: { match: CricketMatch }) {
   const { status, feed, latest } = useDeliveryStream(match.id);
+  const [online, setOnline] = useState(() => navigator.onLine);
   const batting = latest?.innings === 2 ? match.awayTeam : match.homeTeam;
   const [commentary, setCommentary] = useState<Record<number, CommentaryLine>>({});
   const [commentaryError, setCommentaryError] = useState(false);
@@ -31,14 +32,25 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [match.id]);
 
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
   return <section className="mt-5 space-y-5" aria-label="Live match dashboard">
     <div className="broadcast-hero">
       <div className="broadcast-stadium-art"><StadiumIllustration /></div>
       <div className="broadcast-top">
         <span className="broadcast-live"><span className="live-dot animate-pulse-live" /> LIVE MATCH CENTRE</span>
         <span role="status" className={'broadcast-connection ' + (status === 'connected' ? 'connection-online' : 'connection-waiting')}>
-          {status === 'connected' ? <Wifi size={15} /> : <WifiOff size={15} />}
-          {status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Reconnecting'}
+          {online && status === 'connected' ? <Wifi size={15} /> : <WifiOff size={15} />}
+          {!online ? 'Offline · saved scorecard' : status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Reconnecting'}
         </span>
       </div>
       <div className="broadcast-teams">

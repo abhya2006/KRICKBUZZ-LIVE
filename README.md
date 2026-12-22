@@ -6,6 +6,8 @@ A cricket dashboard with a PostgreSQL-backed demo simulator, live delivery repla
 
 The dashboard includes the live engine, persisted ball replay, JWT fan accounts, over predictions, leaderboard, moderated chat, Ask the Match, and server-enforced admin controls. Chat moderation and generated commentary require a Gemini API key. PostgreSQL and 50-client WebSocket integration tests are opt-in.
 
+The Vercel frontend is also an installable PWA. Once a device has opened the demo match while online, it stores the app shell and latest public demo snapshot/scorecard locally. Offline navigation opens the app with the saved data; chat, predictions, and live updates need a connection.
+
 ## Local setup
 
 Install Java 21+, Node.js 22 and PostgreSQL 16. Docker Compose can start the local database.
@@ -45,7 +47,10 @@ For the PostgreSQL integration suite, use a fresh disposable database, set DB_UR
 cd frontend
 npm ci
 npm run build
+npm run test:pwa
 ```
+
+`test:pwa` exercises the service worker's offline app-shell, cached-scorecard, and no-cache error paths without external services.
 
 ## Deployment configuration
 

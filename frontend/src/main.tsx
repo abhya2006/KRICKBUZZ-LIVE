@@ -5,6 +5,14 @@ import App from './App';
 import { AuthProvider } from './auth/AuthContext';
 import './index.css';
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error: unknown) => {
+      console.warn('Offline scorecard support could not start.', error);
+    });
+  }, { once: true });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
