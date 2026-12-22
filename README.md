@@ -1,10 +1,10 @@
 # KRICKBUZZ LIVE
 
-A cricket dashboard with a PostgreSQL-backed demo simulator, live delivery replay, prediction settlement and Gemini commentary.
+A cricket dashboard with a PostgreSQL-backed demo simulator, live delivery replay, prediction settlement and configurable Groq/Gemini AI.
 
 ## Current status
 
-The dashboard includes the live engine, persisted ball replay, JWT fan accounts, over predictions, leaderboard, moderated chat, Ask the Match, and server-enforced admin controls. Chat moderation and generated commentary require a Gemini API key. PostgreSQL and 50-client WebSocket integration tests are opt-in.
+The dashboard includes the live engine, persisted ball replay, JWT fan accounts, over predictions, leaderboard, moderated chat, Ask the Match, and server-enforced admin controls. AI features use the configured provider. PostgreSQL and 50-client WebSocket integration tests are opt-in.
 
 The Vercel frontend is also an installable PWA. Once a device has opened the demo match while online, it stores the app shell and latest public demo snapshot/scorecard locally. Offline navigation opens the app with the saved data; chat, predictions, and live updates need a connection.
 
@@ -16,7 +16,9 @@ Install Java 21+, Node.js 22 and PostgreSQL 16. Docker Compose can start the loc
 docker compose up -d
 cd backend
 Copy-Item .env.example .env
-$env:GEMINI_API_KEY = "your-key"
+$env:AI_PROVIDER = "groq"
+$env:AI_MODEL = "openai/gpt-oss-20b"
+$env:GROQ_API_KEY = "your-key"
 $env:ADMIN_EMAIL = "your-admin-email@example.com"
 $env:ADMIN_PASSWORD = "a-private-password-at-least-12-characters"
 .\mvnw.cmd spring-boot:run
@@ -32,7 +34,7 @@ npm run dev
 
 Open [Match Centre](http://localhost:5173/matches/demo). The backend is at [localhost:8080](http://localhost:8080/api/health). Flyway applies migrations at startup. The simulator generates a delivery approximately every 2.5 seconds.
 
-Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. Chat uses Gemini moderation when available. If Gemini is unconfigured or quota-limited, a high-confidence local safety fallback blocks clear abuse while keeping ordinary chat available; this fallback is not a substitute for AI moderation.
+Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. For Groq, create a key in [Groq Console](https://console.groq.com/), then set `AI_PROVIDER=groq`, `AI_MODEL=openai/gpt-oss-20b`, and `GROQ_API_KEY` in the backend environment. Keep the key secret. Groq free-tier usage has model-specific rate limits and can return HTTP 429. If AI is unconfigured or quota-limited, a high-confidence local safety fallback blocks clear abuse while keeping ordinary chat available; this fallback is not a substitute for AI moderation.
 
 The ADMIN match-control page can configure both teams' batting/bowling orders, pause the always-live demo generator and record manual deliveries (batter runs, extras and wickets). Manual deliveries use the same PostgreSQL transaction, sequence assignment, score calculation and WebSocket notification as generated deliveries. Pause automatic scoring before operating a manually scored match.
 
@@ -43,7 +45,7 @@ cd backend
 .\mvnw.cmd clean package
 ```
 
-For the PostgreSQL integration suite, use a fresh disposable database, set DB_URL, DB_USERNAME and DB_PASSWORD, then set RUN_ENGINE_INTEGRATION to true before running Maven. This suite includes a 50-client WebSocket benchmark. The real Gemini test additionally requires GEMINI_API_KEY and RUN_GEMINI_LIVE_TEST=true. Provider calls may incur charges.
+For the PostgreSQL integration suite, use a fresh disposable database, set DB_URL, DB_USERNAME and DB_PASSWORD, then set RUN_ENGINE_INTEGRATION to true before running Maven. This suite includes a 50-client WebSocket benchmark. Provider-backed testing requires a provider API key and is subject to provider quotas or charges.
 
 ```powershell
 cd frontend
@@ -70,7 +72,7 @@ Vercel's frontend config proxies `/api` to the Render service named `krickbuzz-a
 
 ## Architecture
 
-React and Vite render the dashboard. Spring Boot writes deliveries and score snapshots to PostgreSQL in a transaction. WebSocket subscribers read committed deliveries by sequence and resume from their last sequence. A separate background worker processes persisted commentary jobs through Gemini. Ask the Match queries stored statistics before requesting generated text. Flyway manages schema changes.
+React and Vite render the dashboard. Spring Boot writes deliveries and score snapshots to PostgreSQL in a transaction. WebSocket subscribers read committed deliveries by sequence and resume from their last sequence. A separate background worker processes persisted commentary jobs through the configured AI provider. Ask the Match queries stored statistics before requesting generated text. Flyway manages schema changes.
 
 The simulator runs one demo match in repeated two-innings cycles. The deployment is intended for one simulator instance.
 

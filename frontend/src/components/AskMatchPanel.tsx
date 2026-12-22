@@ -14,7 +14,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
     setLoading(true); setError(''); setAnswer('');
     try { setAnswer((await askMatch(matchId, question.trim())).answer); }
     catch (reason) {
-      setError(reason instanceof ApiError && reason.status === 503 ? 'Gemini is not configured on the server.' : 'The assistant is unavailable. Please try again.');
+      setError(reason instanceof ApiError && reason.status === 503 ? 'The AI provider is not configured on the server.' : 'The assistant is unavailable. Please try again.');
     } finally { setLoading(false); }
   };
   return <section className="surface p-5 sm:p-8" aria-label="Ask the Match">

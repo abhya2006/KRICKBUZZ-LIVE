@@ -31,6 +31,6 @@ public class AskService {
     private String scoreboardAnswer(MatchFactsService.Facts verified) {
         return "Scoreboard data · Cycle " + verified.cycle() + ", innings " + verified.innings() + ": "
                 + verified.values().entrySet().stream().map(e -> e.getKey().replace('_', ' ') + ": " + e.getValue())
-                .collect(Collectors.joining(" · ")) + ". Gemini wording is currently unavailable.";
+                .collect(Collectors.joining(" · ")) + ". AI wording is currently unavailable.";
     }
 }

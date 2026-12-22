@@ -18,7 +18,7 @@ export function InningsSummaryPanel({ matchId }: { matchId: string }) {
     {items.map(item => <div key={`${item.cycle}-${item.innings}`} className="mt-4">
       <p className="text-xs text-slate-400">Cycle {item.cycle} · Innings {item.innings}</p>
       {item.status === 'DONE' ? <ol className="mt-2 list-inside list-decimal space-y-2 text-sm text-slate-200">{item.highlights.map((line, i) => <li key={i}>{line}</li>)}</ol> :
-        <p role="status" className="mt-2 text-sm text-slate-400">{item.status === 'UNAVAILABLE' ? 'AI summaries need Gemini to be configured on the server.' : item.status === 'FAILED' ? 'Summary generation failed after retries.' : 'Preparing three match highlights…'}</p>}
+        <p role="status" className="mt-2 text-sm text-slate-400">{item.status === 'UNAVAILABLE' ? 'AI summaries need an AI provider configured on the server.' : item.status === 'FAILED' ? 'Summary generation failed after retries.' : 'Preparing three match highlights…'}</p>}
     </div>)}
   </section>;
 }
