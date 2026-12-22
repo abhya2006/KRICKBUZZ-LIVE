@@ -76,7 +76,10 @@ app:
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+    # Keep the deployed Vercel origin in the safe default as well as render.yaml.
+    # This prevents websocket handshakes being rejected when a Blueprint variable
+    # was not applied to an already-created Render service.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://krickbuzz-live.vercel.app}
 
 logging:
   level:

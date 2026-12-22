@@ -5,6 +5,7 @@ import { PredictionPanel } from './PredictionPanel';
 import { ChatPanel } from './ChatPanel';
 import { AskMatchPanel } from './AskMatchPanel';
 import { MatchScorecard } from './MatchScorecard';
+import { InningsSummaryPanel } from './InningsSummaryPanel';
 import { WinProbability } from './WinProbability';
 import { StadiumIllustration } from './StadiumIllustration';
 import { getCommentary, type CommentaryLine } from '../api/ai';
@@ -71,6 +72,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
     </div>
     <WinProbability key={match.id} matchId={match.id} />
     <MatchScorecard match={match} sequence={latest?.sequence} />
+      <InningsSummaryPanel matchId={match.id} />
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       <section className="surface p-5 sm:p-7" aria-label="Ball-by-ball commentary">
         <div className="flex items-center justify-between gap-3">

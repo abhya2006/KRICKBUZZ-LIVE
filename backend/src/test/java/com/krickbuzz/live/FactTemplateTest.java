@@ -18,4 +18,14 @@ class FactTemplateTest {
         assertThrows(GeminiException.class, () -> FactTemplate.render("{VALUE} and {VALUE}", Map.of("VALUE", "8.50")));
         assertThrows(GeminiException.class, () -> FactTemplate.renderStatistic("The top scorer is {VALUE}.", "WICKETS", "3"));
     }
+
+    @Test
+    void validatesInningsHighlightTemplatesAgainstTheirOwnVerifiedFact() {
+        assertEquals("The score is 180/7 after 20.0 overs.",
+                FactTemplate.renderStatistic("The score is {VALUE}.", "SCORE", "180/7 after 20.0 overs"));
+        assertEquals("Top batter: A batter scored 72 batter runs.",
+                FactTemplate.renderStatistic("Top batter: {VALUE}.", "TOP_BATTER", "A batter scored 72 batter runs"));
+        assertThrows(GeminiException.class,
+                () -> FactTemplate.renderStatistic("The winning over is {VALUE}.", "TOP_OVER", "Over 17 produced 14 team runs"));
+    }
 }

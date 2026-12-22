@@ -1,6 +1,7 @@
 package com.krickbuzz.live.service;
 
 import com.krickbuzz.live.ai.CommentaryStore;
+import com.krickbuzz.live.ai.InningsSummaryService;
 import com.krickbuzz.live.dto.DeliveryDto;
 import com.krickbuzz.live.engine.BallGenerator;
 import com.krickbuzz.live.engine.DeliveryOutcome;
@@ -28,15 +29,17 @@ public class DeliveryService {
     private final BallGenerator generator;
     private final PredictionService predictions;
     private final CommentaryStore commentary;
+    private final InningsSummaryService summaries;
     private final PlayerRoster roster;
     private final ApplicationEventPublisher events;
 
-    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary, PlayerRoster roster, ApplicationEventPublisher events) {
+    public DeliveryService(MatchRepository matches, BallRepository balls, BallGenerator generator, PredictionService predictions, CommentaryStore commentary, InningsSummaryService summaries, PlayerRoster roster, ApplicationEventPublisher events) {
         this.matches = matches;
         this.balls = balls;
         this.generator = generator;
         this.predictions = predictions;
         this.commentary = commentary;
+        this.summaries = summaries;
         this.roster = roster;
         this.events = events;
     }
@@ -81,6 +84,10 @@ public class DeliveryService {
         balls.saveAndFlush(ball);
         events.publishEvent(new DeliverySignal(match.getId(), ball.getSequenceNumber()));
         commentary.enqueue(ball.getId());
+        if (after.legalBalls() >= 120 || after.wickets() >= 10 ||
+                (after.innings() == 2 && after.target() != null && after.runs() >= after.target())) {
+            summaries.enqueue(match.getId(), after.cycle(), after.innings());
+        }
         ScoreState next = ScoreState.beforeNext(ball);
         if (next.cycle() != after.cycle() || next.innings() != after.innings() || next.nextOver() != ball.getOverNumber()) {
             predictions.settleCompleted(match.getId(), ball);

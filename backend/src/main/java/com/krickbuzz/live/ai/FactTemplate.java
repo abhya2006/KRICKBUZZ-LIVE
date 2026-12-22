@@ -21,6 +21,9 @@ public final class FactTemplate {
             case "WICKETS" -> Set.of("wickets", "total");
             case "OVERS" -> Set.of("overs", "over", "total");
             case "RUN_RATE" -> Set.of("run", "rate", "per", "over");
+            case "SCORE" -> Set.of("score", "total", "runs", "wickets", "overs", "over");
+            case "TOP_BATTER" -> Set.of("top", "scorer", "leading", "batter", "leader", "leads");
+            case "TOP_OVER" -> Set.of("over", "runs", "total");
             default -> throw new GeminiException(true, "Unknown statistic");
         };
         String prose = SLOT.matcher(template == null ? "" : template).replaceAll("");

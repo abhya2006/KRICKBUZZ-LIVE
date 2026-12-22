@@ -11,3 +11,7 @@ export const getCommentary = (id: string, signal: AbortSignal) =>
 
 export const askMatch = (id: string, question: string) =>
   apiFetch<{ answer: string }>(`/matches/${encodeURIComponent(id)}/ask`, { method: 'POST', body: { question } });
+
+export interface InningsSummary { cycle: number; innings: number; status: 'PENDING' | 'PROCESSING' | 'DONE' | 'UNAVAILABLE' | 'FAILED'; highlights: string[] }
+export const getInningsSummaries = (id: string, signal: AbortSignal) =>
+  apiFetch<InningsSummary[]>(`/matches/${encodeURIComponent(id)}/innings-summaries`, { signal });
