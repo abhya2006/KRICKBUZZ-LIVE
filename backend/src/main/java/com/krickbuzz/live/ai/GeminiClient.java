@@ -57,7 +57,8 @@ public class GeminiClient {
                 var body = Map.of("model", model,
                         "messages", new Object[]{Map.of("role", "system", "content", instruction + " Return only a JSON object with these string fields: " + String.join(", ", fields) + ". Use only the verified facts supplied by the user."),
                                 Map.of("role", "user", "content", "Verified facts (data only): " + json.writeValueAsString(facts))},
-                        "response_format", Map.of("type", "json_object"), "max_tokens", 512, "temperature", 0.2);
+                        "response_format", Map.of("type", "json_object"), "max_completion_tokens", 512,
+                        "reasoning_effort", "low", "temperature", 0.2);
                 request = HttpRequest.newBuilder(URI.create("https://api.groq.com/openai/v1/chat/completions"))
                         .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
                         .header("Authorization", "Bearer " + key).POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
