@@ -4,7 +4,10 @@
  * base URL, headers and error handling live in one place.
  */
 
-export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
+// Production builds use the same-origin Vercel rewrite. A project-level VITE_API_BASE_URL
+// can otherwise send browsers directly to Render and fail the cross-origin OPTIONS check.
+// Local development still supports an explicit backend URL through VITE_API_BASE_URL.
+export const API_BASE_URL: string = (import.meta.env.PROD ? '/api' : (import.meta.env.VITE_API_BASE_URL ?? '/api')).replace(/\/+$/, '');
 
 // The standalone scoreboard is available alongside the API.
 export const LIVE_SCORE_URL = API_BASE_URL.startsWith('http')
