@@ -2,6 +2,7 @@ package com.krickbuzz.live.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +27,7 @@ public class GeminiClient {
         this("gemini", key, model, json);
     }
 
+    @Autowired
     public GeminiClient(@Value("${app.ai.provider:gemini}") String provider,
                         @Value("${app.ai.api-key:}") String configuredKey,
                         @Value("${app.ai.model:openai/gpt-oss-20b}") String configuredModel, ObjectMapper json) {
