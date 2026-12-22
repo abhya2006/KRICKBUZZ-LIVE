@@ -26,6 +26,7 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/ai/status").permitAll()
                         .requestMatchers("/api/health", "/api/auth/**", "/api/matches/*/ask", "/ws/**", "/", "/assets/**", "/live.*", "/match-centre", "/matches/**", "/login", "/signup").permitAll()
                         .requestMatchers("/api/admin/**", "/api/matches/*/simulate").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/**").permitAll()
