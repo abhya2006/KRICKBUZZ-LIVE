@@ -78,7 +78,7 @@ app:
     provider: ${AI_PROVIDER:groq}
     api-key: ${GROQ_API_KEY:${GEMINI_API_KEY:}}
     model: ${AI_MODEL:${GROQ_MODEL:openai/gpt-oss-20b}}
-    commentary-batch-delay: ${AI_COMMENTARY_BATCH_DELAY:10000}
+    commentary-batch-delay: ${AI_COMMENTARY_BATCH_DELAY:20000}
   cors:
     # Keep the deployed Vercel origin in the safe default as well as render.yaml.
     # This prevents websocket handshakes being rejected when a Blueprint variable

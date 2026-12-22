@@ -25,7 +25,7 @@ public class CommentaryWorker {
 
     public CommentaryWorker(CommentaryStore store, GeminiClient gemini) { this.store = store; this.gemini = gemini; }
 
-    @Scheduled(fixedDelayString = "${app.ai.commentary-batch-delay:10000}")
+    @Scheduled(fixedDelayString = "${app.ai.commentary-batch-delay:20000}")
     public void tick() {
         if (!gemini.configured() || !busy.compareAndSet(false, true)) return;
         boolean newest = prioritizeNewest.getAndSet(!prioritizeNewest.get());
