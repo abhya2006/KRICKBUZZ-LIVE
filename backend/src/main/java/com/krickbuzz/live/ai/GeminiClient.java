@@ -37,7 +37,6 @@ public class GeminiClient {
         this("gemini", key, model, json);
     }
 
-    @Autowired
     public GeminiClient(@Value("${app.ai.provider:gemini}") String provider,
                         @Value("${app.ai.api-key:}") String configuredKey,
                         @Value("${app.ai.model:openai/gpt-oss-20b}") String configuredModel, ObjectMapper json) {
@@ -47,6 +46,25 @@ public class GeminiClient {
         if (!this.provider.equals("gemini") && !this.provider.equals("groq") && !this.provider.equals("openai"))
             throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, or openai");
         if (!model.matches("[a-zA-Z0-9._/-]+")) throw new IllegalArgumentException("Invalid AI model name");
+    }
+
+    @Autowired
+    public GeminiClient(@Value("${app.ai.provider:gemini}") String provider,
+                        @Value("${app.ai.openai-key:}") String openAiKey,
+                        @Value("${app.ai.groq-key:}") String groqKey,
+                        @Value("${app.ai.gemini-key:}") String geminiKey,
+                        @Value("${app.ai.model:openai/gpt-oss-20b}") String configuredModel,
+                        ObjectMapper json) {
+        this(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey), configuredModel, json);
+    }
+
+    static String keyForProvider(String provider, String openAiKey, String groqKey, String geminiKey) {
+        return switch (provider.toLowerCase(java.util.Locale.ROOT)) {
+            case "openai" -> openAiKey;
+            case "groq" -> groqKey;
+            case "gemini" -> geminiKey;
+            default -> throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, or openai");
+        };
     }
 
     public boolean configured() { return key != null && !key.isBlank(); }

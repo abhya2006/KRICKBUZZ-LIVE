@@ -17,4 +17,11 @@ class AIProviderConfigTest {
         assertTrue(status.configured());
         org.junit.jupiter.api.Assertions.assertFalse(status.toString().contains("test-secret"));
     }
+
+    @Test
+    void selectsOnlyTheKeyForTheChosenProvider() {
+        assertEquals("gemini-secret", GeminiClient.keyForProvider("gemini", "openai-secret", "groq-secret", "gemini-secret"));
+        assertEquals("groq-secret", GeminiClient.keyForProvider("groq", "openai-secret", "groq-secret", "gemini-secret"));
+        assertEquals("openai-secret", GeminiClient.keyForProvider("openai", "openai-secret", "groq-secret", "gemini-secret"));
+    }
 }
