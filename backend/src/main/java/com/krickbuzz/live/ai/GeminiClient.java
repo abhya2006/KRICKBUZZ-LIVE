@@ -102,8 +102,10 @@ public class GeminiClient {
                 lastFailure = "Provider returned HTTP " + response.statusCode();
                 boolean limited = response.statusCode() == 429;
                 if (limited) {
-                    long seconds = response.headers().firstValue("retry-after").map(GeminiClient::parseRetryAfter)
-                            .orElseGet(() -> parseReset(requestsReset));
+                    long retryAfter = response.headers().firstValue("retry-after")
+                            .map(GeminiClient::parseRetryAfter).orElse(0L);
+                    long requestsResetSeconds = parseReset(requestsReset);
+                    long seconds = Math.max(retryAfter, requestsResetSeconds);
                     rateLimitedUntil = Instant.now().plusSeconds(Math.max(30, Math.min(seconds, 86_400)));
                 }
                 throw new GeminiException(true, provider + " returned HTTP " + response.statusCode(), limited);
