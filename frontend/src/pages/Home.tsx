@@ -68,7 +68,8 @@ export function Home() {
         : data === null ? <p role="status" className="surface p-6 text-slate-300">Loading matches…</p>
         : matches.length === 0 ? <p className="surface p-6 text-slate-300">No matches available yet.</p>
         : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {matches.map(match => <Link key={match.id} to={'/matches/' + encodeURIComponent(match.id)} className="surface surface-hover block p-5 sm:p-6">
+          {matches.map((match, index) => <Link key={match.id} to={'/matches/' + encodeURIComponent(match.id)} className="surface surface-hover fixture-card block p-5 sm:p-6"
+            style={{ animationDelay: `${Math.min(index, 7) * 70}ms` }}>
             <div className="flex items-center justify-between gap-3">
               <span className="chip border-pitch-400/25 bg-pitch-400/10 text-pitch-200">{match.status === 'LIVE' && <span className="live-dot" />}{match.status === 'SCHEDULED' ? 'Upcoming' : match.status}</span>
               <span className="text-xs font-bold text-slate-400">{match.format}</span>
