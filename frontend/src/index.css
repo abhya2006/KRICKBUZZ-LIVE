@@ -272,6 +272,8 @@
   min-height: 22rem;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: clamp(1.5rem, 4vw, 3.5rem);
   padding: clamp(1.5rem, 5vw, 4rem);
   border: 1px solid rgba(52,211,153,.22);
   border-radius: 1.5rem;
@@ -286,9 +288,106 @@
   pointer-events: none;
 }
 .home-feature-art svg { width: 100%; height: 100%; }
+.home-feature-copy { flex: 1 1 auto; }
+.home-match-card {
+  position: relative;
+  isolation: isolate;
+  flex: 0 1 25rem;
+  min-width: min(100%, 19rem);
+  overflow: hidden;
+  padding: clamp(1.2rem, 2.8vw, 1.75rem);
+  border: 1px solid rgba(167,243,208,.25);
+  border-radius: 1.35rem;
+  background: linear-gradient(145deg, rgba(4,22,15,.83), rgba(10,42,26,.76));
+  box-shadow: 0 24px 64px rgba(0,0,0,.27), inset 0 1px 0 rgba(255,255,255,.1);
+  backdrop-filter: blur(18px);
+  animation: rise .7s cubic-bezier(.16,1,.3,1) both;
+}
+.home-match-card-glow {
+  position: absolute;
+  z-index: -1;
+  width: 15rem;
+  height: 15rem;
+  right: -5rem;
+  top: -7rem;
+  border-radius: 50%;
+  background: rgba(52,211,153,.19);
+  filter: blur(32px);
+  pointer-events: none;
+}
+.home-card-label {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  color: #d8fbe8;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.home-card-spark {
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  background: #dabb67;
+  box-shadow: 0 0 12px rgba(218,187,103,.8);
+}
+.home-matchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .65rem;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 2vw, 1.8rem);
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+.home-matchup > span:last-child { text-align: right; }
+.home-matchup > b {
+  padding: .35rem .5rem;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  color: #a7f3d0;
+  font-family: var(--font-sans);
+  font-size: .57rem;
+  letter-spacing: .12em;
+}
+.home-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  color: #a7f3d0;
+  font-size: .8rem;
+  font-weight: 750;
+  transition: gap .2s ease, color .2s ease;
+}
+.home-card-link:hover { gap: .75rem; color: #fff; }
+.home-mini-feature {
+  display: flex;
+  min-height: 4.3rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: .45rem;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: .8rem;
+  background: rgba(255,255,255,.035);
+  padding: .65rem;
+  color: #d8fbe8;
+  font-size: .62rem;
+  font-weight: 700;
+}
+.home-mini-feature svg { color: #6ee7b7; }
+@media (max-width: 1023px) {
+  .home-feature { min-height: 0; flex-direction: column; align-items: stretch; }
+  .home-feature-copy { max-width: 42rem; }
+  .home-match-card { flex-basis: auto; width: min(100%, 34rem); }
+}
 @media (max-width: 640px) {
-  .home-feature { min-height: 19rem; }
+  .home-feature { min-height: 0; gap: 1.5rem; }
   .home-feature-art { opacity: .25; inset: 0 0 0 20%; }
+  .home-matchup { font-size: 1.4rem; }
 }
 
 /* Floodlit grass and alternating mowing stripes. */

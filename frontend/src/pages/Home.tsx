@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, MapPin, Radio, Trophy } from 'lucide-react';
+import { Activity, ArrowRight, CalendarDays, MapPin, MessageCircle, Radio, Sparkles, Trophy } from 'lucide-react';
 import { useMatchData } from '../hooks/useMatchData';
 import { StadiumIllustration } from '../components/StadiumIllustration';
 import { LiveScoreboard } from '../components/LiveScoreboard';
@@ -12,31 +12,51 @@ export function Home() {
   return <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
     <section className="home-feature">
       <div className="home-feature-art" aria-hidden="true"><StadiumIllustration /></div>
-      <div className="relative z-10 max-w-2xl">
+      <div className="home-feature-copy relative z-10 max-w-2xl">
         <p className="panel-kicker flex items-center gap-2">
           {featured?.status === 'LIVE' ? <span className="live-dot animate-pulse-live" /> : <Radio size={15} />}
           {featured?.status === 'LIVE' ? 'Live from the match centre' : 'Cricket match centre'}
         </p>
-        <h1 className="font-display mt-4 text-5xl font-extrabold uppercase leading-[.95] text-white sm:text-7xl">
-          Every ball.<br /><span className="text-gradient-pitch">Live cricket.</span>
+        <h1 className="font-display mt-4 text-5xl font-extrabold uppercase leading-[.92] text-white sm:text-7xl">
+          Feel every<br /><span className="text-gradient-pitch">delivery.</span>
         </h1>
-        <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-300 sm:text-lg">Follow the score, the commentary and every moment of the match.</p>
-        {featured && <div className="mt-5 inline-flex max-w-full flex-col gap-1 rounded-xl border border-white/10 bg-black/15 px-4 py-3 backdrop-blur-sm">
-          <span className="text-xs font-bold uppercase tracking-[.16em] text-pitch-200">{featured.title}</span>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-white">
-            <span>{featured.homeTeam}</span><span aria-hidden="true" className="text-pitch-300">vs</span><span>{featured.awayTeam}</span>
-          </span>
-          {featured.venue && <span className="flex items-center gap-1.5 text-xs text-slate-300"><MapPin size={12} />{featured.venue}</span>}
-        </div>}
+        <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-300 sm:text-lg">A live cricket night, brought closer. Follow the score, relive every ball and join the fans in the stands.</p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           {featured?.status === 'LIVE'
-            ? <Link to={'/matches/' + encodeURIComponent(featured.id)} className="btn-primary !px-6 !py-3">Follow live <ArrowRight size={17} /></Link>
-            : <Link to={featured ? '/matches/' + encodeURIComponent(featured.id) : '/match-centre'} className="btn-primary !px-6 !py-3">{featured ? 'View match' : 'Explore matches'} <ArrowRight size={17} /></Link>}
-          <Link to="/match-centre" className="btn-ghost">
-            All fixtures
-          </Link>
+            ? <Link to={'/matches/' + encodeURIComponent(featured.id)} className="btn-primary !px-6 !py-3">Enter live centre <ArrowRight size={17} /></Link>
+            : <Link to={featured ? '/matches/' + encodeURIComponent(featured.id) : '/match-centre'} className="btn-primary !px-6 !py-3">{featured ? 'View featured match' : 'Explore matches'} <ArrowRight size={17} /></Link>}
+          <Link to="/match-centre" className="btn-ghost !px-5 !py-3">Browse fixtures</Link>
         </div>
       </div>
+      <aside className="home-match-card" aria-label={featured ? 'Featured match' : 'Krickbuzz features'}>
+        <div className="home-match-card-glow" aria-hidden="true" />
+        <div className="relative z-10">
+          <div className="flex items-center justify-between gap-3">
+            <span className="home-card-label"><span className={featured?.status === 'LIVE' ? 'live-dot animate-pulse-live' : 'home-card-spark'} />
+              {featured?.status === 'LIVE' ? 'Now on the pitch' : featured ? 'Featured fixture' : 'Inside Krickbuzz'}</span>
+            {featured && <span className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">{featured.format}</span>}
+          </div>
+          {featured ? <>
+            <p className="mt-7 line-clamp-1 text-xs font-semibold uppercase tracking-[.16em] text-pitch-200">{featured.title}</p>
+            <div className="home-matchup mt-3">
+              <span>{featured.homeTeam}</span><b aria-hidden="true">VS</b><span>{featured.awayTeam}</span>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/10 pt-4 text-xs text-slate-300">
+              <span className="inline-flex items-center gap-1.5"><MapPin size={13} className="text-pitch-300" />{featured.venue || 'Venue to be announced'}</span>
+              {featured.status === 'SCHEDULED' && <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} className="text-pitch-300" />{new Date(featured.scheduledAt).toLocaleDateString()}</span>}
+            </div>
+            <Link to={'/matches/' + encodeURIComponent(featured.id)} className="home-card-link mt-5">Open match centre <ArrowRight size={15} /></Link>
+          </> : <>
+            <h2 className="font-display mt-7 text-3xl font-bold uppercase leading-tight text-white">The match.<br /><span className="text-pitch-300">The moment.</span></h2>
+            <div className="mt-5 grid grid-cols-3 gap-2">
+              <span className="home-mini-feature"><Activity size={15} />Live score</span>
+              <span className="home-mini-feature"><MessageCircle size={15} />Fan chat</span>
+              <span className="home-mini-feature"><Sparkles size={15} />Match AI</span>
+            </div>
+            <Link to="/match-centre" className="home-card-link mt-5">Explore match centre <ArrowRight size={15} /></Link>
+          </>}
+        </div>
+      </aside>
     </section>
     {featured?.status === 'LIVE' && <LiveScoreboard key={featured.id} match={featured} />}
     <section className="mt-9" aria-labelledby="fixtures-title">
