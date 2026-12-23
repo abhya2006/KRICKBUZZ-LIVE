@@ -42,11 +42,11 @@
     0%,
     100% {
       opacity: 1;
-      box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+      box-shadow: 0 0 0 0 rgba(53, 209, 125, 0.62);
     }
     50% {
       opacity: 0.75;
-      box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+      box-shadow: 0 0 0 7px rgba(53, 209, 125, 0);
     }
   }
 
@@ -241,7 +241,7 @@
 }
 .broadcast-live { color: #b2f2cd; }
 .broadcast-connection { color: #cbd5e1; letter-spacing: 0; }
-.live-dot { width: .55rem; height: .55rem; background: #ef4444; border-radius: 50%; box-shadow: 0 0 12px #ef4444; }
+.live-dot { width: .55rem; height: .55rem; flex: 0 0 auto; background: #35d17d; border-radius: 50%; box-shadow: 0 0 12px rgba(53,209,125,.85); animation: pulse-live 1.45s ease-in-out infinite; }
 .broadcast-teams { margin-top: 1.75rem; gap: 1rem 2rem; }
 .team-identity { display: flex; align-items: center; gap: .75rem; }
 .team-badge {
@@ -585,8 +585,8 @@
   height: .42rem;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: #ef4444;
-  box-shadow: 0 0 9px rgba(239,68,68,.85);
+  background: #35d17d;
+  box-shadow: 0 0 9px rgba(53,209,125,.9);
   animation: pulse-live 1.6s ease-in-out infinite;
 }
 @keyframes score-arrival {
