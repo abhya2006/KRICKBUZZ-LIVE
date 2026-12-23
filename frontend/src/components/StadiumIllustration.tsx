@@ -30,6 +30,25 @@ export function StadiumIllustration() {
       <path d="M280 105L110 190h65zM280 105l40 85h62zM280 105l205 85h65z" fill="#a5e58a" opacity=".24" />
       <ellipse cx="280" cy="166" rx="230" ry="40" fill="none" stroke="#83c5a2" strokeOpacity=".5" />
       <path d="M267 124h26l13 53h-52z" fill="#a6a16e" opacity=".8" />
+      {/* Tiny animated match scene: bowler delivers, batter swings, ball flies. */}
+      <g className="match-player match-bowler" fill="none" stroke="#e9fff2" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="211" cy="119" r="4.5" fill="#e9fff2" stroke="none" />
+        <path d="M211 125l1 13m0-8l-7 5m7-5l7-8m-7 16l-6 13m6-13l8 12" />
+      </g>
+      <g className="match-player match-batter" fill="none" stroke="#e9fff2" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="333" cy="120" r="5" fill="#e9fff2" stroke="none" />
+        <path d="M329 125l-3 15m3-12l-8 8m8-8l9 7m-9 5l-7 15m7-15l8 15" />
+        <path d="M329 126q5-6 10-1l1 8-12-1z" fill="#35d17d" stroke="#d8fbe7" strokeWidth="1.5" />
+      </g>
+      <g className="match-bat-motion">
+        <path d="M341 138l16-25 4 2-13 27z" fill="#eacb85" stroke="#fff0bf" strokeWidth="1" />
+        <animateTransform attributeName="transform" type="rotate" values="-10 341 138;-10 341 138;34 341 138;-10 341 138;-10 341 138" keyTimes="0;.29;.38;.48;1" dur="4.6s" repeatCount="indefinite" />
+      </g>
+      <circle className="match-ball-still" cx="281" cy="136" r="2.8" fill="#ef4444" />
+      <circle className="match-ball-motion" r="3.2" fill="#ef4444" stroke="#ffe4e6" strokeWidth=".7">
+        <animateMotion path="M211 132 Q268 111 329 140 Q389 105 478 62" dur="4.6s" repeatCount="indefinite" rotate="auto" />
+      </circle>
+      <circle className="match-impact" cx="333" cy="137" r="5" fill="#d7fbe5" />
       {[48, 512].map((x) => (
         <g key={x}>
           <path d={`M${x - 3} 112l2-77h3l3 77`} fill="#263c49" stroke="#648080" />
