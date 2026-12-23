@@ -47,9 +47,11 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Run only against a fresh disposable PostgreSQL database. */
 @EnabledIfEnvironmentVariable(named = "RUN_ENGINE_INTEGRATION", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"app.simulator.enabled=false", "app.gemini.api-key="})
+        properties = {"app.simulator.enabled=false", "app.ai.provider=gemini", "app.ai.gemini-key="})
 class DeliveryStreamIntegrationTest {
     @LocalServerPort int port;
+    @Value("${app.observability.enabled:false}") boolean observabilityEnabled;
+    @Value("${app.observability.token:}") String observabilityToken;
     @Autowired DeliveryService deliveries;
     @Autowired ObjectMapper json;
     @Autowired MatchRepository matches;
