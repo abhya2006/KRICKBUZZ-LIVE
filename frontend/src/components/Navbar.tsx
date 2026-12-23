@@ -5,6 +5,7 @@ import { Logo } from './Logo';
 import { useTheme } from '../hooks/useTheme';
 import { useAuth } from '../auth/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { PwaControls } from './PwaControls';
 
 export function Navbar() {
   const [open, setOpen] = useState(false);
@@ -23,6 +24,7 @@ export function Navbar() {
       <Logo />
       <nav className="hidden items-center gap-2 md:flex" aria-label="Primary">{nav}</nav>
       <div className="flex items-center gap-2">
+      <PwaControls />
       {user ? <>
         {user.role === 'ADMIN' && <NavLink to="/admin" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-flood-gold hover:bg-white/5 sm:inline">Admin</NavLink>}
         <span className="hidden max-w-28 truncate text-xs text-slate-300 sm:block">{user.name}</span>
