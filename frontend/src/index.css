@@ -2,7 +2,7 @@
 
 /* ───────────────────────────────────────────────────────────────────────────
    KRICKBUZZ LIVE — design tokens (Tailwind CSS v4)
-   KRICKBUZZ LIVE palette: deep navy, clean blue and crisp white.
+   KRICKBUZZ LIVE palette: deep navy with pitch-green accents.
    ─────────────────────────────────────────────────────────────────────────── */
 @theme {
   /* Typography */
@@ -18,15 +18,15 @@
   --color-night-600: #24405c;
   --color-night-500: #2c506f;
 
-  /* Calm sky-blue accent scale */
-  --color-pitch-50: #eff6ff;
-  --color-pitch-100: #dbeafe;
-  --color-pitch-200: #bfdbfe;
-  --color-pitch-300: #93c5fd;
-  --color-pitch-400: #60a5fa;
-  --color-pitch-500: #3b82f6;
-  --color-pitch-600: #2563eb;
-  --color-pitch-700: #1d4ed8;
+  /* Pitch-green accent scale */
+  --color-pitch-50: #effdf5;
+  --color-pitch-100: #d8fbe7;
+  --color-pitch-200: #b2f2cd;
+  --color-pitch-300: #7ee5aa;
+  --color-pitch-400: #4bd486;
+  --color-pitch-500: #27b96b;
+  --color-pitch-600: #168f52;
+  --color-pitch-700: #126f43;
 
   /* Broadcast extras */
   --color-ball-red: #ef4444;
@@ -90,7 +90,8 @@
   body {
     @apply bg-night-900 text-slate-100 font-sans antialiased;
     background-image:
-      radial-gradient(1100px 600px at 85% -10%, rgba(59, 130, 246, 0.19), transparent 60%),
+      radial-gradient(1100px 600px at 85% -10%, rgba(59, 130, 246, 0.16), transparent 60%),
+      radial-gradient(800px 480px at 0% 100%, rgba(39, 185, 107, 0.08), transparent 55%),
       radial-gradient(900px 500px at -10% 10%, rgba(148, 163, 184, 0.08), transparent 58%),
       linear-gradient(180deg, #0c1a2d 0%, #07111f 100%);
     background-attachment: fixed;
@@ -135,7 +136,7 @@
   }
 
   .btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-50 bg-pitch-500 text-white shadow-[0_10px_30px_-10px_rgba(59,130,246,0.55)] hover:bg-pitch-400 active:scale-[0.98];
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-50 bg-pitch-500 text-white shadow-[0_10px_30px_-10px_rgba(39,185,107,0.55)] hover:bg-pitch-400 active:scale-[0.98];
   }
 
   .btn-ghost {
@@ -164,7 +165,8 @@
   background:
     radial-gradient(ellipse at 22% 38%, rgba(59,130,246,.13), transparent 32%),
     radial-gradient(ellipse at 76% 26%, rgba(148,163,184,.07), transparent 27%),
-    radial-gradient(ellipse at 58% 82%, rgba(30,64,110,.14), transparent 30%);
+    radial-gradient(ellipse at 58% 82%, rgba(30,64,110,.14), transparent 30%),
+    radial-gradient(ellipse at 40% 70%, rgba(39,185,107,.055), transparent 35%);
   animation: royal-aurora 30s ease-in-out infinite alternate;
 }
 :root[data-theme="light"] body::before { content: none; }
@@ -208,11 +210,12 @@
 .broadcast-hero {
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(96, 165, 250, .25);
+  border: 1px solid rgba(75, 212, 134, .24);
   border-radius: 1.5rem;
   padding: clamp(1.25rem, 3vw, 2.5rem);
   background:
-    radial-gradient(ellipse at 100% 0%, rgba(59,130,246,.2), transparent 48%),
+    radial-gradient(ellipse at 100% 0%, rgba(59,130,246,.16), transparent 48%),
+    radial-gradient(ellipse at 0% 100%, rgba(39,185,107,.12), transparent 48%),
     repeating-linear-gradient(125deg, transparent 0 32px, rgba(255,255,255,.018) 33px 34px),
     linear-gradient(125deg, #17385d, #0a182a 65%);
   box-shadow: 0 20px 70px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.07);
@@ -232,7 +235,7 @@
   font-weight: 700;
   letter-spacing: .08em;
 }
-.broadcast-live { color: #bfdbfe; }
+.broadcast-live { color: #b2f2cd; }
 .broadcast-connection { color: #cbd5e1; letter-spacing: 0; }
 .live-dot { width: .55rem; height: .55rem; background: #ef4444; border-radius: 50%; box-shadow: 0 0 12px #ef4444; }
 .broadcast-teams { margin-top: 1.75rem; gap: 1rem 2rem; }
@@ -243,9 +246,9 @@
   width: 3.25rem;
   height: 3.25rem;
   border-radius: 1rem;
-  border: 1px solid rgba(147,197,253,.28);
-  background: linear-gradient(145deg, #19385b, #10213a);
-  color: #dbeafe;
+  border: 1px solid rgba(126,229,170,.25);
+  background: linear-gradient(145deg, #19385b, #102b2a);
+  color: #d8fbe7;
   font-family: var(--font-display);
   font-size: 1.2rem;
   font-weight: 800;
@@ -256,13 +259,13 @@
 .score-line { margin-top: 1.75rem; align-items: end; gap: 1rem 2rem; }
 .score-eyebrow, .panel-kicker, .recent-strip > span, .score-stat small { font-size: .67rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .broadcast-score { font-family: var(--font-display); font-size: clamp(4rem, 10vw, 7.5rem); font-weight: 800; line-height: .95; color: white; }
-.broadcast-score span { color: #93c5fd; font-size: .65em; }
-.score-stat { display: flex; align-items: center; gap: .65rem; padding: .7rem 1rem; border: 1px solid rgba(255,255,255,.1); border-radius: .9rem; background: rgba(2,6,15,.35); color: #93c5fd; }
+.broadcast-score span { color: #7ee5aa; font-size: .65em; }
+.score-stat { display: flex; align-items: center; gap: .65rem; padding: .7rem 1rem; border: 1px solid rgba(255,255,255,.1); border-radius: .9rem; background: rgba(2,6,15,.35); color: #7ee5aa; }
 .score-stat small { color: #a5b4c8; }
 .score-stat strong { color: white; font-size: 1.15rem; }
 .recent-strip { border-top: 1px solid rgba(255,255,255,.12); margin-top: 1.75rem; padding-top: 1.1rem; }
-.recent-strip > span, .panel-kicker { color: #93c5fd; }
-.ball-pill { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; font-size: .85rem; font-weight: 800; background: rgba(59,130,246,.14); color: #bfdbfe; border: 1px solid rgba(96,165,250,.24); }
+.recent-strip > span, .panel-kicker { color: #7ee5aa; }
+.ball-pill { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; font-size: .85rem; font-weight: 800; background: rgba(39,185,107,.13); color: #b2f2cd; border: 1px solid rgba(75,212,134,.23); }
 .ball-wicket { background: rgba(239,68,68,.18); border-color: rgba(239,68,68,.35); color: #fca5a5; }
 .match-heading { padding: .5rem 0 1rem; }
 
@@ -296,9 +299,9 @@
   min-width: min(100%, 19rem);
   overflow: hidden;
   padding: clamp(1.2rem, 2.8vw, 1.75rem);
-  border: 1px solid rgba(147,197,253,.23);
+  border: 1px solid rgba(126,229,170,.2);
   border-radius: 1.35rem;
-  background: linear-gradient(145deg, rgba(7,19,35,.94), rgba(18,39,67,.88));
+  background: linear-gradient(145deg, rgba(7,19,35,.95), rgba(14,43,43,.87));
   box-shadow: 0 24px 64px rgba(0,0,0,.27), inset 0 1px 0 rgba(255,255,255,.1);
   backdrop-filter: blur(18px);
   animation: rise .7s cubic-bezier(.16,1,.3,1) both;
@@ -311,7 +314,7 @@
   right: -5rem;
   top: -7rem;
   border-radius: 50%;
-  background: rgba(59,130,246,.2);
+  background: rgba(39,185,107,.17);
   filter: blur(32px);
   pointer-events: none;
 }
@@ -319,7 +322,7 @@
   display: inline-flex;
   align-items: center;
   gap: .55rem;
-  color: #dbeafe;
+  color: #d8fbe7;
   font-size: .66rem;
   font-weight: 800;
   letter-spacing: .15em;
@@ -349,7 +352,7 @@
   padding: .35rem .5rem;
   border: 1px solid rgba(255,255,255,.12);
   border-radius: 999px;
-  color: #bfdbfe;
+  color: #b2f2cd;
   font-family: var(--font-sans);
   font-size: .57rem;
   letter-spacing: .12em;
@@ -358,7 +361,7 @@
   display: inline-flex;
   align-items: center;
   gap: .5rem;
-  color: #bfdbfe;
+  color: #b2f2cd;
   font-size: .8rem;
   font-weight: 750;
   transition: gap .2s ease, color .2s ease;
@@ -378,7 +381,7 @@
   font-size: .62rem;
   font-weight: 700;
 }
-.home-mini-feature svg { color: #93c5fd; }
+.home-mini-feature svg { color: #7ee5aa; }
 @media (max-width: 1023px) {
   .home-feature { min-height: 0; flex-direction: column; align-items: stretch; }
   .home-feature-copy { max-width: 42rem; }
@@ -407,14 +410,14 @@
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
-  border: 1px solid rgba(147,197,253,.25);
+  border: 1px solid rgba(126,229,170,.23);
   border-radius: .8rem;
-  color: #bfdbfe;
-  background: rgba(59,130,246,.1);
+  color: #b2f2cd;
+  background: rgba(39,185,107,.09);
   cursor: pointer;
   transition: background .2s, border-color .2s;
 }
-.theme-toggle:hover { background: rgba(59,130,246,.2); border-color: #60a5fa; }
+.theme-toggle:hover { background: rgba(39,185,107,.17); border-color: #4bd486; }
 
 /* Light mode uses a fresh pitch palette throughout the application. */
 :root[data-theme="light"] {
@@ -433,14 +436,14 @@
   --color-slate-400: #56677e;
   --color-slate-500: #65758a;
   --color-slate-600: #76869a;
-  --color-pitch-50: #eff6ff;
-  --color-pitch-100: #dbeafe;
-  --color-pitch-200: #1d4ed8;
-  --color-pitch-300: #1d4ed8;
-  --color-pitch-400: #2563eb;
-  --color-pitch-500: #2563eb;
-  --color-pitch-600: #1d4ed8;
-  --color-pitch-700: #1e40af;
+  --color-pitch-50: #effdf5;
+  --color-pitch-100: #d8fbe7;
+  --color-pitch-200: #17643f;
+  --color-pitch-300: #17643f;
+  --color-pitch-400: #168f52;
+  --color-pitch-500: #168f52;
+  --color-pitch-600: #126f43;
+  --color-pitch-700: #0e5937;
   --color-amber-100: #694300;
   --color-amber-300: #805400;
   --color-red-200: #9b2929;
@@ -452,7 +455,8 @@
 }
 :root[data-theme="light"] body {
   background-image:
-    radial-gradient(ellipse at 90% 0%, rgba(96,165,250,.16), transparent 45%),
+    radial-gradient(ellipse at 90% 0%, rgba(96,165,250,.14), transparent 45%),
+    radial-gradient(ellipse at 5% 100%, rgba(39,185,107,.09), transparent 42%),
     linear-gradient(180deg, #f5f8fc, #eaf1f9);
   color: #1a2a41;
 }
@@ -466,16 +470,16 @@
 }
 :root[data-theme="light"] .text-night-950 { color: #fff; }
 :root[data-theme="light"] .text-gradient-pitch {
-  background-image: linear-gradient(100deg, #1e40af, #3b82f6);
+  background-image: linear-gradient(100deg, #126f43, #27b96b);
 }
 :root[data-theme="light"] .home-feature {
-  border-color: rgba(37,99,235,.2);
-  background: linear-gradient(120deg, #e7f0fb, #c9dcf3);
+  border-color: rgba(22,143,82,.2);
+  background: linear-gradient(120deg, #e4f0f5, #cde6dd);
 }
 :root[data-theme="light"] .home-feature-art { opacity: .82; }
 :root[data-theme="light"] .broadcast-hero {
-  background: linear-gradient(120deg, #e7f0fb, #c8dcf4);
-  border-color: rgba(37,99,235,.23);
+  background: linear-gradient(120deg, #e4f0f5, #cde6dd);
+  border-color: rgba(22,143,82,.23);
   box-shadow: 0 12px 30px -18px rgba(30,58,93,.28);
 }
 :root[data-theme="light"] .broadcast-live,
@@ -486,22 +490,23 @@
 :root[data-theme="light"] .team-identity small,
 :root[data-theme="light"] .score-eyebrow,
 :root[data-theme="light"] .score-stat small { color: #4a5f7c; }
-:root[data-theme="light"] .team-badge { background: linear-gradient(145deg, #d7e8fc, #a8c8ee); color: #1e3a5f; }
-:root[data-theme="light"] .score-stat { background: rgba(255,255,255,.62); border-color: rgba(42,82,132,.18); color: #27598f; }
+:root[data-theme="light"] .team-badge { background: linear-gradient(145deg, #d7e8fc, #b9ddca); color: #183e35; }
+:root[data-theme="light"] .score-stat { background: rgba(255,255,255,.62); border-color: rgba(22,111,67,.18); color: #17643f; }
 :root[data-theme="light"] .broadcast-score span,
 :root[data-theme="light"] .panel-kicker,
-:root[data-theme="light"] .recent-strip > span { color: #1d4ed8; }
+:root[data-theme="light"] .recent-strip > span { color: #17643f; }
 :root[data-theme="light"] .recent-strip { border-color: rgba(42,82,132,.18); }
-:root[data-theme="light"] .ball-pill { color: #1e4f89; background: rgba(59,130,246,.12); }
+:root[data-theme="light"] .ball-pill { color: #17643f; background: rgba(39,185,107,.12); }
 :root[data-theme="light"] .ball-wicket { color: #922c2c; background: rgba(220,70,70,.13); }
-:root[data-theme="light"] .theme-toggle { color: #1e4f89; border-color: rgba(42,82,132,.22); }
+:root[data-theme="light"] .theme-toggle { color: #17643f; border-color: rgba(22,111,67,.22); }
 
 /* Live broadcast treatment */
 .broadcast-hero {
   isolation: isolate;
-  border-color: rgba(147,197,253,.3);
+  border-color: rgba(126,229,170,.28);
   background:
-    radial-gradient(ellipse at 88% 6%, rgba(96,165,250,.2), transparent 44%),
+    radial-gradient(ellipse at 88% 6%, rgba(96,165,250,.16), transparent 44%),
+    radial-gradient(ellipse at 5% 95%, rgba(39,185,107,.13), transparent 48%),
     linear-gradient(120deg, #183b64 0%, #10243e 54%, #081524 100%);
 }
 .broadcast-hero::after {
@@ -573,7 +578,8 @@
 }
 :root[data-theme="light"] .broadcast-hero {
   background:
-    radial-gradient(ellipse at 88% 6%, rgba(96,165,250,.2), transparent 44%),
+    radial-gradient(ellipse at 88% 6%, rgba(96,165,250,.18), transparent 44%),
+    radial-gradient(ellipse at 4% 100%, rgba(39,185,107,.14), transparent 46%),
     linear-gradient(120deg, #e3eefb, #c7dcf3 54%, #e6f0fb);
 }
 :root[data-theme="light"] .broadcast-stadium-art { opacity: .47; }
