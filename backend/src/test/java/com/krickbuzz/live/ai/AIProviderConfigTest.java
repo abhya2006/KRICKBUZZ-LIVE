@@ -24,4 +24,11 @@ class AIProviderConfigTest {
         assertEquals("groq-secret", GeminiClient.keyForProvider("groq", "openai-secret", "groq-secret", "gemini-secret"));
         assertEquals("openai-secret", GeminiClient.keyForProvider("openai", "openai-secret", "groq-secret", "gemini-secret"));
     }
+
+    @Test
+    void doesNotUseGroqModelIdForGemini() {
+        assertEquals("gemini-3.5-flash-lite", GeminiClient.modelForProvider("gemini", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"));
+        assertEquals("custom-gemini-model", GeminiClient.modelForProvider("gemini", "custom-gemini-model", "gemini-3.5-flash-lite"));
+        assertEquals("openai/gpt-oss-20b", GeminiClient.modelForProvider("groq", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"));
+    }
 }

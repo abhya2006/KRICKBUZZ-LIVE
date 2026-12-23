@@ -54,8 +54,15 @@ public class GeminiClient {
                         @Value("${app.ai.groq-key:}") String groqKey,
                         @Value("${app.ai.gemini-key:}") String geminiKey,
                         @Value("${app.ai.model:openai/gpt-oss-20b}") String configuredModel,
+                        @Value("${app.ai.gemini-model:gemini-3.5-flash-lite}") String geminiModel,
                         ObjectMapper json) {
-        this(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey), configuredModel, json);
+        this(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey),
+                modelForProvider(provider, configuredModel, geminiModel), json);
+    }
+
+    static String modelForProvider(String provider, String configuredModel, String geminiModel) {
+        if (provider.equalsIgnoreCase("gemini") && configuredModel != null && configuredModel.contains("/")) return geminiModel;
+        return configuredModel;
     }
 
     static String keyForProvider(String provider, String openAiKey, String groqKey, String geminiKey) {
@@ -66,58 +73,6 @@ public class GeminiClient {
             default -> throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, or openai");
         };
     }
-
-    @Autowired
-    public GeminiClient(@Value("${app.ai.provider:auto}") String requestedProvider,
-                        @Value("${app.ai.api-key:}") String genericKey,
-                        @Value("${app.ai.gemini-api-key:}") String geminiKey,
-                        @Value("${app.ai.groq-api-key:}") String groqKey,
-                        @Value("${app.ai.model:}") String configuredModel,
-                        @Value("${app.ai.gemini-model:gemini-3.5-flash-lite}") String geminiModel,
-                        @Value("${app.ai.groq-model:openai/gpt-oss-20b}") String groqModel,
-                        ObjectMapper json) {
-        this(resolveProvider(requestedProvider, geminiKey, groqKey), resolveKey(requestedProvider, genericKey, geminiKey, groqKey),
-                resolveModel(resolveProvider(requestedProvider, geminiKey, groqKey), configuredModel, geminiModel, groqModel),
-                geminiModel, groqModel, json);
-    }
-
-    private GeminiClient(String provider, String key, String model, String geminiModel, String groqModel, ObjectMapper json) {
-        this.provider = provider.toLowerCase(java.util.Locale.ROOT);
-        this.key = key;
-        this.model = firstNonBlank(model, this.provider.equals("gemini") ? geminiModel : groqModel);
-        this.json = json;
-        if (!this.provider.equals("gemini") && !this.provider.equals("groq")) throw new IllegalArgumentException("AI_PROVIDER must be auto, gemini or groq");
-        if (this.model == null || !this.model.matches("[a-zA-Z0-9._/-]+")) throw new IllegalArgumentException("Invalid AI model name");
-    }
-
-    private static String resolveProvider(String requested, String geminiKey, String groqKey) {
-        String value = requested == null ? "auto" : requested.trim().toLowerCase(java.util.Locale.ROOT);
-        if (value.equals("gemini") || value.equals("groq")) return value;
-        if (!value.equals("auto") && !value.isBlank()) throw new IllegalArgumentException("AI_PROVIDER must be auto, gemini or groq");
-        if (groqKey != null && !groqKey.isBlank()) return "groq";
-        if (geminiKey != null && !geminiKey.isBlank()) return "gemini";
-        return "groq";
-    }
-
-    private static String resolveKey(String requested, String genericKey, String geminiKey, String groqKey) {
-        String provider = resolveProvider(requested, geminiKey, groqKey);
-        String preferred = provider.equals("gemini") ? geminiKey : groqKey;
-        return preferred != null && !preferred.isBlank() ? preferred : genericKey;
-    }
-
-    private static String firstNonBlank(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value;
-    }
-
-    private static String resolveModel(String provider, String configured, String geminiModel, String groqModel) {
-        // Groq IDs commonly include an organization prefix (for example openai/...).
-        // Ignore a stale Groq-style global override when Gemini is selected.
-        if (provider.equals("gemini") && configured != null && configured.contains("/")) return geminiModel;
-        return firstNonBlank(configured, provider.equals("gemini") ? geminiModel : groqModel);
-    }
-
-    String providerName() { return provider; }
-    String modelName() { return model; }
 
     public boolean configured() { return key != null && !key.isBlank(); }
 
