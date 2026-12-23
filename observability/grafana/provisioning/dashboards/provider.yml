@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: KRICKBUZZ
+    orgId: 1
+    folder: KRICKBUZZ
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

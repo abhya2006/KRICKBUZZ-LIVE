@@ -26,6 +26,15 @@ pnpm-debug.log*
 .env.*.local
 backend/.env
 frontend/.env
+observability/.env
+observability/prometheus-token
+
+# Local credential vaults and private key material
+.codex-provider-keys/
+*.pem
+*.key
+*.p12
+*.pfx
 
 # IDEs
 .idea/

@@ -23,6 +23,7 @@ import com.krickbuzz.live.service.PlayerRoster;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -80,6 +81,17 @@ class DeliveryStreamIntegrationTest {
 
     @Test
     void concurrentWritersAndClientsReplayWithoutGaps() throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        URI metricsUri = URI.create("http://127.0.0.1:" + port + "/actuator/prometheus");
+        var hiddenMetrics = client.send(HttpRequest.newBuilder(metricsUri).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertNotEquals(200, hiddenMetrics.statusCode(), "Metrics must reject requests without the scrape token");
+        if (observabilityEnabled) {
+            assertFalse(observabilityToken.isBlank(), "The local observability profile requires a scrape token");
+            var authorizedMetrics = client.send(HttpRequest.newBuilder(metricsUri)
+                    .header("Authorization", "Bearer " + observabilityToken).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, authorizedMetrics.statusCode(), "Authorized metrics response: " + authorizedMetrics.body());
+            assertTrue(authorizedMetrics.body().contains("krickbuzz_websocket_connections_active"));
+        }
         assertTrue(deliveries.readAfter(deliveries.resolve("demo"), 0).isEmpty(), "Use a fresh disposable database");
         User fan = new User();
         fan.setUsername("prediction-fixture");
@@ -95,7 +107,6 @@ class DeliveryStreamIntegrationTest {
         predictions.saveAndFlush(prediction(fan, match));
         User savedFan = fan;
         assertThrows(DataIntegrityViolationException.class, () -> predictions.saveAndFlush(prediction(savedFan, match)));
-        HttpClient client = HttpClient.newHttpClient();
         Listener first = new Listener();
         Listener second = new Listener();
         WebSocket a = connect(client, first, 0);

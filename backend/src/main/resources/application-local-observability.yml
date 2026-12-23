@@ -1,0 +1,14 @@
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+app:
+  observability:
+    enabled: true
+    token: ${OBSERVABILITY_TOKEN:}

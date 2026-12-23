@@ -1,41 +1,305 @@
-# KRICKBUZZ LIVE architecture
+# KRICKBUZZ LIVE — Architecture and Reviewer Guide
 
-## Components
+This document explains the deployed product from the browser to storage, including the choices that keep score updates independent from AI availability. The diagrams describe the current implementation; they do not imply that every optional external integration is currently healthy.
+
+## 1. System context
 
 ```mermaid
 flowchart LR
-  Browser[React dashboard] -->|HTTP| API[Spring Boot API]
-  Browser <-->|WebSocket| Hub[Delivery and chat streams]
-  Simulator[Demo simulator] --> Store[(PostgreSQL)]
-  API --> Store
-  Hub -->|Read committed deliveries| Store
-  Simulator --> Queue[Commentary jobs]
-  Queue --> Worker[Background worker]
-  Worker --> Gemini[Gemini API]
-  Worker --> Store
-  API -->|Verified match facts| Gemini
+  Fan[Fan / reviewer browser]
+  Operator[Match operator]
+  Web[Vercel React + Vite PWA]
+  API[Spring Boot API on Render]
+  DB[(Render PostgreSQL)]
+  Redis[(Render Key Value / Redis Pub/Sub)]
+  Gemini[Google Gemini API]
+
+  Fan -->|HTTPS: score, accounts, chat, predictions, Q&A| Web
+  Operator -->|HTTPS + bearer JWT| Web
+  Web -->|/api proxy| API
+  Web <-->|WSS: /ws and /ws/chat| API
+  API -->|durable match state| DB
+  API -.->|delivery wake-up hints; optional| Redis
+  Redis -.->|wake other instances| API
+  API -->|async commentary, summaries, moderation, answer wording| Gemini
 ```
 
-## Data model
+**Trust boundaries:** the browser is untrusted. Password hashing, role checks, match state transitions, score calculations, prediction settlement and verified AI facts remain on the backend. The Gemini key, JWT signing secret, admin provisioning values, database credentials and Redis URL belong in backend hosting secrets only.
 
-Matches own ordered balls, predictions and chat messages. Users own predictions and messages. Each ball stores its sequence, delivery outcome and score snapshot. Prediction rows identify the cycle, innings and over. Commentary jobs reference balls and retain processing state.
+## 2. Runtime/deployment architecture
 
-## Replay
+```mermaid
+flowchart TB
+  subgraph Client[Fan device]
+    SPA[React SPA · responsive dashboard · theme · PWA cache]
+    AuthState[JWT session state]
+    SPA --> AuthState
+  end
+  subgraph Edge[Vercel]
+    Static[Static assets and app shell]
+    Proxy[Same-origin /api rewrite]
+    Static --> SPA
+  end
+  subgraph Render[Render region]
+    Spring[Spring Boot 3 · Java 21 · REST]
+    Ws[WebSocket handlers · delivery and chat]
+    Sim[Always-live demo simulator]
+    Jobs[Async commentary and innings-summary workers]
+    Spring <--> Ws
+    Sim --> Spring
+    Spring --> Jobs
+  end
+  DB[(PostgreSQL · source of truth)]
+  KV[(Redis-compatible Key Value · optional fanout/cache)]
+  LLM[Gemini · external dependency]
+  SPA -->|HTTPS| Proxy --> Spring
+  SPA <-->|WSS direct to Render| Ws
+  Spring --> DB
+  Sim --> DB
+  Ws --> DB
+  Spring -.-> KV
+  KV -.-> Ws
+  Jobs --> LLM
+  Jobs --> DB
+```
 
-Each subscriber carries a sequence cursor. Subscribers at the same match and cursor share a database read and serialized messages. Each connection sends its messages independently and advances its cursor after each send. Reconnecting clients provide their last received sequence. New viewers first load the latest 60 balls, then connect from the snapshot's latest sequence to catch any intervening deliveries. Live and replay use the same database log.
+Vercel serves the browser app and rewrites HTTP `/api/*` traffic to Render. Browser WebSockets connect directly to the Render host. Render runs the Spring service and provisions PostgreSQL; the Render Blueprint also describes a private Redis-compatible Key Value service. PostgreSQL remains authoritative if Redis is unavailable. The demo simulator is designed for one active simulator writer; match-row locking serializes concurrent writers.
 
-Committed delivery events wake local WebSocket handlers immediately and are published to Redis Pub/Sub for other application instances. The handlers read every delivery after each client's sequence from PostgreSQL. A one-second PostgreSQL reconciliation recovers from missed Redis Pub/Sub notifications. Redis contains no ball history and has no authority over delivery order. Scorecards are cached by match and sequence for ten seconds, so a new delivery naturally gets a new cache key.
+## 3. Backend layers and responsibilities
 
-## Cricket calculations
+```mermaid
+flowchart TB
+  HTTP[REST controllers + WebSocket handlers]
+  DTO[Request/response DTOs and validation]
+  SEC[Spring Security · JWT filter · FAN/ADMIN authorization]
+  SVC[Application services]
+  ENG[Cricket engine · score state · rotation · prediction rules]
+  REPO[Spring Data repositories + JDBC job queries]
+  DB[(PostgreSQL + Flyway schema)]
+  AI[Gemini client + async workers]
+  CACHE[Sequence-keyed scorecard cache]
+  HTTP --> SEC --> DTO --> SVC
+  SVC --> ENG
+  SVC --> REPO --> DB
+  SVC -. verified facts / queued work .-> AI
+  SVC --> CACHE
+  CACHE -. optional shared cache .-> DB
+```
 
-Wides and no-balls add runs without increasing the legal-ball count. Overs use legal balls divided by six and the remainder. Run rate uses runs per six legal balls. The simulator repeats two-innings cycles with continuing sequence numbers.
+| Layer | Main code | Responsibility |
+|---|---|---|
+| HTTP and socket adapters | `controller/`, `stream/` | Map routes, validate inputs and expose delivery/chat streams. |
+| Security | `config/SecurityConfig`, `auth/` | Stateless JWT auth, role enforcement, BCrypt password hashes and private admin bootstrap. |
+| Services | `service/` | Coordinate match, delivery, prediction, chat, roster and scorecard use cases. |
+| Cricket/domain logic | `engine/`, `entity/`, `prediction/` | Legal-ball accounting, innings transitions, player rotation, outcome scoring and win probability. |
+| Persistence | `repository/`, Flyway migrations | Store durable facts and constraints; migrations are the schema history. |
+| AI integration | `ai/` | Request constrained wording from Gemini using server-verified match facts; process commentary asynchronously. |
 
-## AI
+The REST contract is documented in [docs/API.md](docs/API.md). Local and hosted configuration variables are described in [README.md](README.md) and `.env.example`.
 
-Commentary jobs are processed separately from delivery generation. Ask the Match calculates supported statistics from stored balls and supplies verified values to Gemini. Generated templates are checked before inserting server-calculated values. Missing configuration or provider errors are surfaced to the caller.
+## 4. Domain/data model
 
-## Trade-offs and current limitations
+```mermaid
+erDiagram
+  MATCH ||--o{ BALL : records
+  MATCH ||--o{ PREDICTION : receives
+  USER ||--o{ PREDICTION : submits
+  MATCH ||--o{ CHAT_MESSAGE : contains
+  USER ||--o{ CHAT_MESSAGE : authors
+  BALL ||--o| BALL_COMMENTARY_JOB : queues
+  MATCH ||--o{ MATCH_PLAYER : configures
+  MATCH ||--o{ INNINGS_SUMMARY : queues
 
-The hub groups subscribers by match and cursor for replay. Database work still grows with the number of distinct cursors. The saved local benchmark connects 50 WebSocket clients across two application instances and checks ordered delivery and reconnect replay. This is a correctness and latency smoke test, not evidence of capacity for millions of fans. Render's free Key Value currently allows 50 simultaneous Redis connections and is intended for prototypes. A production deployment needs appropriately sized compute, Redis-compatible capacity, Postgres connection planning and load tests.
+  MATCH {
+    uuid id PK
+    string public_id UK
+    string status
+    string home_team
+    string away_team
+  }
+  USER {
+    uuid id PK
+    string email UK
+    string password_hash
+    string role
+  }
+  BALL {
+    uuid id PK
+    uuid match_id FK
+    bigint sequence_number
+    int cycle_number
+    int innings
+    boolean legal
+    int runs
+    int extras
+    int innings_runs
+    int innings_wickets
+    int legal_balls
+  }
+  PREDICTION {
+    uuid id PK
+    uuid user_id FK
+    uuid match_id FK
+    int cycle_number
+    int innings
+    int over_number
+    string bucket
+    int points
+  }
+  CHAT_MESSAGE {
+    uuid id PK
+    uuid user_id FK
+    uuid match_id FK
+    string text
+    datetime created_at
+  }
+  BALL_COMMENTARY_JOB {
+    uuid ball_id PK,FK
+    string status
+    int attempts
+    datetime next_attempt_at
+  }
+  MATCH_PLAYER {
+    uuid match_id PK,FK
+    string side PK
+    int batting_order PK
+    int bowling_order
+    string name
+  }
+  INNINGS_SUMMARY {
+    uuid id PK
+    uuid match_id FK
+    int cycle_number
+    int innings_number
+    string status
+    string highlight_one
+    string highlight_two
+    string highlight_three
+  }
+```
 
-Auth uses BCrypt password hashes and stateless signed HS256 JWTs. Signup always assigns FAN. ADMIN is provisioned only from private backend environment variables. Prediction writes lock the match row and rely on a database unique constraint; chat limits use a PostgreSQL advisory lock and sliding ten-second event window. Gemini moderates chat and generates commentary asynchronously. When Gemini is unavailable, chat uses a high-confidence local fallback to block explicit abuse while allowing ordinary messages; it does not claim full AI moderation coverage. Vercel proxies API paths to Render, while browser WebSockets connect to Render directly. Configure the backend hostname, admin credentials and Gemini key before treating a new deployment as fully operational.
+`balls` is an append-only delivery history for the demo match. Each delivery has a match-scoped increasing `sequence_number` and a score snapshot. Unique database constraints protect sequence and prediction idempotency. Prediction identity includes match cycle, innings and over, so a repeating demo cycle does not collide with an earlier cycle. Chat and AI job state persist in PostgreSQL. Player batting/bowling orders are stored in `match_players`; generated innings highlights are stored in `innings_summaries`. Flyway versions the schema (`V1`–`V10` in the current project).
+
+## 5. Live delivery path and replay
+
+```mermaid
+sequenceDiagram
+  participant Sim as Simulator or admin scorer
+  participant API as DeliveryService
+  participant PG as PostgreSQL
+  participant Event as After-commit signal
+  participant Redis as Redis Pub/Sub (optional)
+  participant Hub as WebSocket handler
+  participant Fan as Fan browser
+  Sim->>API: produce/submit one outcome
+  API->>PG: lock match row; read last ball; calculate state
+  API->>PG: insert ball + snapshot + commentary job
+  PG-->>API: commit
+  API-->>Event: publish match and sequence hint
+  Event-->>Hub: local wake-up
+  Event-.->Redis: publish wake-up hint
+  Redis-.->Hub: wake other instances
+  Hub->>PG: read every row after client cursor, ascending
+  Hub-->>Fan: JSON ball {type:"ball", seq, ...}
+```
+
+Each socket stores its own last-sent sequence cursor. On connection, `/ws?matchId=demo&since=N` reads durable rows after `N`; sending a wake-up only prompts a database read. Redis carries notification hints, never score data. A periodic PostgreSQL reconciliation (one-second interval) catches missed Redis messages and supports operation during a Redis outage. A client reconnects with the last sequence it processed, then receives subsequent events in database order. Do not use only the current snapshot as a replay source.
+
+The initial browser load fetches a snapshot, then opens the socket from the snapshot's last sequence. Any balls committed in between are replayed. Both automatic and manual deliveries pass through the same locked service and persistence path. The admin must pause automatic simulation before recording a manual delivery.
+
+### Cricket state rules
+
+- `sequence_number` increments for every persisted delivery, including wides and no-balls.
+- Wides and no-balls add extras but do not increment `legal_balls`; the following legal ball uses the same ball number.
+- Overs are rendered as `floor(legalBalls / 6).remainder(legalBalls % 6)`, not decimal division.
+- Run rate is `runs × 6 / legalBalls`, rounded for display; it is zero before a legal ball.
+- Innings transition after 120 legal balls, 10 wickets, or a successful chase. The demo loops through two innings and increments cycle while delivery sequence remains increasing.
+
+## 6. Auth and authorization
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant Auth as AuthController/AuthService
+  participant PG as PostgreSQL
+  participant Filter as JWT filter + SecurityConfig
+  Browser->>Auth: POST signup {email,password,name}
+  Auth->>PG: BCrypt hash and save with role FAN
+  Auth-->>Browser: {token,user}
+  Browser->>Filter: protected request + Bearer token
+  Filter->>Filter: validate signature, expiry and role claim
+  Filter->>Auth: establish AuthPrincipal
+  Auth-->>Browser: allowed result or 401/403
+```
+
+Signup does not accept a role and always creates `FAN`. The operator account is provisioned from backend-only `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optional `ADMIN_NAME` at startup; it is not created through public signup. Admin APIs and `/api/matches/{id}/simulate` require `ROLE_ADMIN` on the server. The UI hiding a button is not considered authorization. Passwords use BCrypt; JWTs are signed and stateless. Keep the bootstrap password and signing secret out of Vercel and source control.
+
+## 7. Predictions and leaderboard
+
+Prediction writes lock the match row before determining the active/upcoming over. A fan submits one bucket (`0-5`, `6-10`, `11+`) per match cycle, innings and over. Once that over begins, writes are rejected as locked. After the over is complete, stored deliveries determine actual total runs and the server awards 10 points for the exact bucket, 3 for an adjacent bucket and 0 otherwise. A database uniqueness constraint is the final duplicate guard. Leaderboard ranking is calculated from persisted prediction results; an empty prediction table returns an empty list.
+
+## 8. Chat flow and moderation
+
+```mermaid
+sequenceDiagram
+  participant Fan
+  participant API as ChatController/ChatWriteService
+  participant PG as PostgreSQL
+  participant AI as Gemini moderator
+  participant WS as /ws/chat subscribers
+  Fan->>API: POST chat {text} + JWT
+  API->>PG: advisory lock + check 5 messages/10 sec
+  API->>AI: moderate message (when configured)
+  alt abuse detected
+    AI-->>API: BLOCK
+    API-->>Fan: HTTP 422
+  else accepted or provider unavailable
+    API->>PG: persist message
+    API-->>Fan: message receipt
+    API-->>WS: publish commit wake-up
+    WS->>PG: read recent messages
+    WS-->>Fan: updated chat snapshot
+  end
+```
+
+The rate check uses PostgreSQL advisory locking and a sliding time window, so concurrent requests do not evade the five-per-ten-second cap. Gemini is primary moderation. When the provider is unavailable, a high-confidence local fallback blocks clear abuse while allowing ordinary messages; that fallback has narrower language coverage than an available AI moderator. Chat writes require a signed-in fan account.
+
+## 9. AI commentary, Ask the Match and summaries
+
+**Commentary:** delivery commit and WebSocket publish do not wait for Gemini. The same transaction queues a commentary job; a background worker claims bounded batches from PostgreSQL, sends only per-ball facts to Gemini, validates returned style fields, and builds each line using server-held ball data. Job status, attempt count, lease and retry time persist. Provider `429`/timeouts can delay or exhaust jobs, so the dashboard can show pending/failed commentary while the scoreboard continues.
+
+**Ask the Match:** the backend classifies supported questions, calculates scorer/runs/wickets/overs/run-rate from stored ball records, and passes verified facts to Gemini for phrasing. Gemini does not decide the statistics. Unsupported or unavailable facts are reported instead of fabricated. Provider errors can still make generated wording unavailable.
+
+**Innings summaries:** completion queues a persisted summary job with match/innings facts; a worker requests three highlights. This integration is also subject to Gemini quota and availability.
+
+## 10. Frontend architecture and accessibility
+
+React pages cover home, match centre, match detail, auth and protected admin panel. Hooks keep match fetch, sequence-aware WebSocket delivery and API health separate from presentation. The UI includes loading, error and empty states, keyboard-operable controls, labelled inputs, status text and responsive layouts. Dark/light theme preference is handled in the browser. The PWA caches the app shell and a latest public demo snapshot for offline score viewing; live chat, predictions and updates still require a network.
+
+## 11. Failure behavior and operational truth
+
+| Failure | Current behavior | What remains unavailable |
+|---|---|---|
+| Gemini quota/rate limit (`429`) | Delivery writes and scoreboard continue; commentary jobs retry with backoff/attempt cap. Chat moderation uses its explicit-abuse fallback. | AI wording, commentary freshness and generated summaries may be delayed or absent. |
+| Redis disconnect | PostgreSQL remains the durable source; periodic reconciliation replays deliveries to connected clients. | Cross-instance immediate wake-ups and shared Redis cache are degraded; fallback may add up to the reconciliation interval. |
+| Browser disconnect | Client reconnects with its last processed `seq` and the server replays later persisted rows. | No updates while offline; PWA only displays saved score data. |
+| PostgreSQL unavailable | Health may fail and durable delivery/prediction/chat operations cannot safely continue. | Writes and authoritative replay; Redis is not a substitute for PostgreSQL. |
+| Render free instance cold start | First request may wait while the instance wakes. | Sub-second first response cannot be guaranteed while cold. |
+
+Current production logs have shown Gemini `429` and Redis connection failure. This architecture preserves score data on PostgreSQL, but those logs mean AI text and Redis fanout are not currently confirmed healthy. See [Redis stream setup](docs/REDIS_STREAM.md) and [API reference](docs/API.md).
+
+## 12. Scaling path and known limits
+
+For multiple API instances, keep PostgreSQL as the durable log, use Redis Pub/Sub only for cross-instance wake-ups, and retain replay/reconciliation. The local 50-client test is a correctness/latency smoke test, not a public production capacity claim. At much higher fan counts, likely pressure points are WebSocket connection memory/file descriptors, per-client socket writes, PostgreSQL read/connection load for many distinct cursors, and single-instance simulator/worker throughput. Scale with measured capacity: multiple stateless API instances, adequately sized Redis, PostgreSQL pool/read planning, bounded broadcast batches and queue workers, and production-like load tests. Avoid claiming a 100,000-fan capacity without those measurements.
+
+## 13. Reviewer walkthrough map
+
+1. Start with the system/deployment diagrams and identify browser, API, PostgreSQL, Redis and Gemini trust boundaries.
+2. Follow a ball from `DeliveryService` to a PostgreSQL commit, after-commit wake-up and `DeliverySocketHandler` replay.
+3. Explain reconnect correctness using the client cursor and database-backed `sequence_number`.
+4. Explain role enforcement with `AuthService`, `AdminBootstrap` and `SecurityConfig`; public signup always creates FAN.
+5. Explain prediction locking/unique constraint and scoring from stored deliveries.
+6. Explain that AI receives verified facts and runs outside the critical scoreboard path; mention provider quota as an external dependency.
+7. Review the failure table and avoid presenting local load-test numbers as production SLOs.
+
+See [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for a timed presentation outline.

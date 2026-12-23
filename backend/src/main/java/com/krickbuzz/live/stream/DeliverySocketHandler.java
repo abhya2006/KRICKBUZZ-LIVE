@@ -8,6 +8,10 @@ import jakarta.annotation.PreDestroy;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -34,10 +38,19 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
     private final ObjectMapper json;
     private final ConcurrentHashMap<String, Subscriber> subscribers = new ConcurrentHashMap<>();
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    private final Counter deliveriesSent;
+    private final Timer deliveryLag;
 
-    public DeliverySocketHandler(DeliveryService deliveries, ObjectMapper json) {
+    public DeliverySocketHandler(DeliveryService deliveries, ObjectMapper json, MeterRegistry meters) {
         this.deliveries = deliveries;
         this.json = json;
+        this.deliveriesSent = Counter.builder("krickbuzz.websocket.deliveries.sent")
+                .description("Ball messages sent to WebSocket subscribers").register(meters);
+        this.deliveryLag = Timer.builder("krickbuzz.websocket.delivery.lag")
+                .description("Time from persisted ball timestamp to WebSocket send")
+                .publishPercentileHistogram().register(meters);
+        Gauge.builder("krickbuzz.websocket.connections.active", subscribers, Map::size)
+                .description("Currently connected ball-feed WebSocket clients").register(meters);
     }
 
     @Override
@@ -102,6 +115,12 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
             if (!subscriber.session.isOpen()) return;
             for (int i = 0; i < balls.size(); i++) {
                 subscriber.session.sendMessage(messages.get(i));
+                var createdAt = balls.get(i).createdAt();
+                if (createdAt != null) {
+                    var lag = java.time.Duration.between(createdAt, java.time.Instant.now());
+                    if (!lag.isNegative()) deliveryLag.record(lag);
+                }
+                deliveriesSent.increment();
                 subscriber.cursor = balls.get(i).sequence();
             }
         } catch (Exception ex) {

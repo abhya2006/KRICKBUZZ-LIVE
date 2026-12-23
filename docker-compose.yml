@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-krickbuzz}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-krickbuzz}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - krickbuzz_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,5 +17,40 @@ services:
       timeout: 5s
       retries: 5
 
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    profiles: ["observability"]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus-token:/etc/prometheus/metrics.token:ro
+      - krickbuzz_prometheus_data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD before starting observability}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_DOMAIN: localhost
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - krickbuzz_grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+
 volumes:
   krickbuzz_pgdata:
+  krickbuzz_prometheus_data:
+  krickbuzz_grafana_data:
