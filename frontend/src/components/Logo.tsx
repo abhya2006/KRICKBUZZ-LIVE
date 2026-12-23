@@ -29,7 +29,7 @@ export function Logo({ compact = false, className = '' }: LogoProps) {
             strokeDasharray="1.2 1.6"
           />
         </svg>
-        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-pitch-400 ring-2 ring-night-900 animate-pulse-live" />
+        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-ball-red ring-2 ring-night-900 animate-pulse-live" />
       </span>
 
       {!compact && (

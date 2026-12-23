@@ -9,7 +9,7 @@ const COPY: Record<ApiStatus, { label: string; dot: string; text: string; ring: 
   },
   online: {
     label: 'API Online',
-    dot: 'bg-pitch-400 animate-pulse-live',
+    dot: 'bg-ball-red animate-pulse-live',
     text: 'text-pitch-200',
     ring: 'border-pitch-400/30 bg-pitch-400/10',
   },
