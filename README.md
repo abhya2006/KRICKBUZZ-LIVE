@@ -4,9 +4,25 @@ A cricket dashboard with a PostgreSQL-backed demo simulator, live delivery repla
 
 ## Current status
 
-The dashboard includes the live engine, persisted ball replay, JWT fan accounts, over predictions, leaderboard, moderated chat, Ask the Match, and server-enforced admin controls. AI features use the configured provider. PostgreSQL and 50-client WebSocket integration tests are opt-in.
+The application has an always-live PostgreSQL demo match, JWT fan accounts, over predictions, a leaderboard, persistent moderated chat, Ask the Match, and server-enforced admin controls. See [Architecture](ARCHITECTURE.md) for the backend and WebSocket paths and [API reference](docs/API.md) for request/response contracts.
 
-The Vercel frontend is also an installable PWA. Once a device has opened the demo match while online, it stores the app shell and latest public demo snapshot/scorecard locally. Offline navigation opens the app with the saved data; chat, predictions, and live updates need a connection.
+The Vercel client is an installable PWA. After opening the demo match online, the service worker caches the app shell and public demo scorecard/snapshot. Offline navigation can show saved score data; chat, predictions, and live updates require a network.
+
+Live project links: [frontend](https://krickbuzz-live.vercel.app), [health endpoint](https://krickbuzz-live.vercel.app/api/health), [backend host](https://krickbuzz-api.onrender.com), and [GitHub repository](https://github.com/abhya2006/KRICKBUZZ-LIVE).
+
+### Latest live verification — 23 December 2026
+
+| Check | Result |
+|---|---|
+| Vercel app and API health | App responded; `GET /api/health` returned `200` and `{"status":"ok"}`. |
+| Match data and replay | Demo match, scorecard, commentary, leaderboard and chat read APIs returned `200`; ball replay returned ascending sequences. |
+| 50 live WebSocket clients | All clients received the same next sequence. First-client-to-p95 fanout spread measured **665 ms** in the latest recorded run. This is fanout spread, not a commit-to-first-client latency guarantee. |
+| Reconnect replay | Two balls missed during a disconnect were delivered in increasing sequence order after reconnect. |
+| Chat WebSocket read | `/ws/chat?matchId=demo` connected and returned a snapshot. An authenticated message write was not part of the read-only check. |
+| AI provider | Groq was configured but reported rate limiting. Ask the Match returned verified database facts with a message that AI wording was unavailable. |
+| Authenticated flows | Fan login and authenticated prediction/chat writes were skipped because this check used no test fan credentials. |
+
+These are point-in-time results, not an uptime or sustained-load guarantee. Rerun `npm run test:live` for current results. Its default mode is read-only.
 
 ## Local setup
 
@@ -58,6 +74,10 @@ npm run test:pwa
 
 To check the deployed public contract, 50-client WebSocket fanout and reconnect replay, run `npm run test:live` from `frontend`. It is read-only by default. Set `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` to additionally test FAN login and server-side ADMIN denial. See [Live smoke check](docs/LIVE_SMOKE_CHECK.md) for details.
 
+The optional `LIVE_ALLOW_WRITES=true` mode tests a prediction write/duplicate and a chat write/WebSocket broadcast. It leaves one prediction and one labelled chat message in the production database; only run it with a disposable FAN account when those records are acceptable.
+
+The regular Maven run skips two external integration tests: `DeliveryStreamIntegrationTest` needs a fresh disposable PostgreSQL database and `RUN_ENGINE_INTEGRATION=true`; `GeminiLiveIntegrationTest` needs a Gemini key, a disposable database and `RUN_GEMINI_LIVE_TEST=true`. The live smoke script separately tests public WebSocket fanout/replay without changing match data.
+
 ## Deployment configuration
 
 The container configuration builds the Java service and static frontend, with PostgreSQL storage and a same-origin HTTP and WebSocket proxy. Docker must be running.
@@ -77,6 +97,27 @@ Vercel's frontend config proxies `/api` to the Render service named `krickbuzz-a
 React and Vite render the dashboard. Spring Boot writes deliveries and score snapshots to PostgreSQL in a transaction. WebSocket subscribers read committed deliveries by sequence and resume from their last sequence. A separate background worker processes persisted commentary jobs through the configured AI provider. Ask the Match queries stored statistics before requesting generated text. Flyway manages schema changes.
 
 The simulator runs one demo match in repeated two-innings cycles. The deployment is intended for one simulator instance.
+
+## End-to-end request paths
+
+1. **Ball and scoreboard:** the simulator or admin scorer locks the match, calculates one outcome, stores a ball with the next sequence and score snapshot, commits, then wakes WebSocket dispatchers. Browsers receive `/ws?matchId=demo&since=<last-seq>`; reconnect replay is read from PostgreSQL in sequence order.
+2. **Auth and admin:** signup/login return a JWT. Signup always creates `FAN`; the operator account comes from backend-only `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The backend enforces ADMIN roles for match control and manual delivery routes.
+3. **Prediction:** a signed-in fan sends `{innings, over, bucket}`. The server locks the match row, rejects a closed over or duplicate, and scores from stored deliveries when the over is complete.
+4. **Chat:** a signed-in fan sends `{text}`. The API applies length/empty validation, a sliding five-per-ten-second rate limit and moderation before persistence; accepted messages wake `/ws/chat` subscribers.
+5. **AI:** commentary work is queued after the delivery transaction and cannot block score fanout. Ask the Match calculates facts from PostgreSQL before requesting wording. If the configured provider is rate-limited, verified-data fallback wording is labelled and does not count as AI output.
+
+Full route, response and authorization details live in [docs/API.md](docs/API.md). The live check is documented in [docs/LIVE_SMOKE_CHECK.md](docs/LIVE_SMOKE_CHECK.md).
+
+| Feature | Contract |
+|---|---|
+| Health | `GET /api/health` |
+| Auth | `POST /api/auth/signup`, `POST /api/auth/login` |
+| Match and replay | `GET /api/matches`, `GET /api/matches/{id}`, `GET /api/matches/{id}/balls?since={seq}`, `GET /api/matches/{id}/snapshot` |
+| Live delivery | WebSocket `/ws?matchId={id}&since={seq}` |
+| Predictions | `POST /api/matches/{id}/predictions`, `GET /api/matches/{id}/prediction-window`, `GET /api/matches/{id}/leaderboard` |
+| Chat | `GET/POST /api/matches/{id}/chat`, WebSocket `/ws/chat?matchId={id}` |
+| AI | `GET /api/matches/{id}/commentary`, `POST /api/matches/{id}/ask`, `GET /api/ai/status` |
+| Admin | `POST /api/matches/{id}/simulate`, `/api/admin/matches/{id}/simulator`, `/api/admin/matches/{id}/deliveries`, roster and model-training routes (ADMIN/token protected as documented) |
 
 ## Documentation
 

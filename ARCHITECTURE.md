@@ -12,7 +12,7 @@ flowchart LR
   API[Spring Boot API on Render]
   DB[(Render PostgreSQL)]
   Redis[(Render Key Value / Redis Pub/Sub)]
-  Gemini[Google Gemini API]
+  AI[Configured AI provider · Groq/Gemini/OpenAI]
 
   Fan -->|HTTPS: score, accounts, chat, predictions, Q&A| Web
   Operator -->|HTTPS + bearer JWT| Web
@@ -21,10 +21,10 @@ flowchart LR
   API -->|durable match state| DB
   API -.->|delivery wake-up hints; optional| Redis
   Redis -.->|wake other instances| API
-  API -->|async commentary, summaries, moderation, answer wording| Gemini
+  API -->|async commentary, summaries, moderation, answer wording| AI
 ```
 
-**Trust boundaries:** the browser is untrusted. Password hashing, role checks, match state transitions, score calculations, prediction settlement and verified AI facts remain on the backend. The Gemini key, JWT signing secret, admin provisioning values, database credentials and Redis URL belong in backend hosting secrets only.
+**Trust boundaries:** the browser is untrusted. Password hashing, role checks, match state transitions, score calculations, prediction settlement and verified AI facts remain on the backend. AI-provider keys, the JWT signing secret, admin provisioning values, database credentials and Redis URL belong in backend hosting secrets only.
 
 ## 2. Runtime/deployment architecture
 
@@ -51,7 +51,7 @@ flowchart TB
   end
   DB[(PostgreSQL · source of truth)]
   KV[(Redis-compatible Key Value · optional fanout/cache)]
-  LLM[Gemini · external dependency]
+  LLM[Configured AI provider · external dependency]
   SPA -->|HTTPS| Proxy --> Spring
   SPA <-->|WSS direct to Render| Ws
   Spring --> DB
@@ -76,7 +76,7 @@ flowchart TB
   ENG[Cricket engine · score state · rotation · prediction rules]
   REPO[Spring Data repositories + JDBC job queries]
   DB[(PostgreSQL + Flyway schema)]
-  AI[Gemini client + async workers]
+  AI[AI provider client + async workers]
   CACHE[Sequence-keyed scorecard cache]
   HTTP --> SEC --> DTO --> SVC
   SVC --> ENG
@@ -93,7 +93,7 @@ flowchart TB
 | Services | `service/` | Coordinate match, delivery, prediction, chat, roster and scorecard use cases. |
 | Cricket/domain logic | `engine/`, `entity/`, `prediction/` | Legal-ball accounting, innings transitions, player rotation, outcome scoring and win probability. |
 | Persistence | `repository/`, Flyway migrations | Store durable facts and constraints; migrations are the schema history. |
-| AI integration | `ai/` | Request constrained wording from Gemini using server-verified match facts; process commentary asynchronously. |
+| AI integration | `ai/` | Request constrained wording from the configured provider using server-verified match facts; process commentary asynchronously. |
 
 The REST contract is documented in [docs/API.md](docs/API.md). Local and hosted configuration variables are described in [README.md](README.md) and `.env.example`.
 
@@ -245,7 +245,7 @@ sequenceDiagram
   participant Fan
   participant API as ChatController/ChatWriteService
   participant PG as PostgreSQL
-  participant AI as Gemini moderator
+  participant AI as configured AI moderator
   participant WS as /ws/chat subscribers
   Fan->>API: POST chat {text} + JWT
   API->>PG: advisory lock + check 5 messages/10 sec
@@ -262,39 +262,39 @@ sequenceDiagram
   end
 ```
 
-The rate check uses PostgreSQL advisory locking and a sliding time window, so concurrent requests do not evade the five-per-ten-second cap. Gemini is primary moderation. When the provider is unavailable, a high-confidence local fallback blocks clear abuse while allowing ordinary messages; that fallback has narrower language coverage than an available AI moderator. Chat writes require a signed-in fan account.
+The rate check uses PostgreSQL advisory locking and a sliding time window, so concurrent requests do not evade the five-per-ten-second cap. The configured AI provider is the primary moderator. When the provider is unavailable, a high-confidence local fallback blocks clear abuse while allowing ordinary messages; that fallback has narrower language coverage than an available AI moderator. Chat writes require a signed-in fan account. `/ws/chat?matchId=demo` sends the latest stored chat snapshot on connect and after committed writes. A browser must log in before it can post; anonymous POST requests receive `401`.
 
 ## 9. AI commentary, Ask the Match and summaries
 
-**Commentary:** delivery commit and WebSocket publish do not wait for Gemini. The same transaction queues a commentary job; a background worker claims bounded batches from PostgreSQL, sends only per-ball facts to Gemini, validates returned style fields, and builds each line using server-held ball data. Job status, attempt count, lease and retry time persist. Provider `429`/timeouts can delay or exhaust jobs, so the dashboard can show pending/failed commentary while the scoreboard continues.
+**Commentary:** delivery commit and WebSocket publish do not wait for the AI provider. The same transaction queues a commentary job; a background worker claims bounded batches from PostgreSQL, sends only per-ball facts to the configured provider, validates returned style fields, and builds each line using server-held ball data. Job status, attempt count, lease and retry time persist. Provider `429`/timeouts can delay or exhaust jobs, so the dashboard can show pending/failed commentary while the scoreboard continues.
 
-**Ask the Match:** the backend classifies supported questions, calculates scorer/runs/wickets/overs/run-rate from stored ball records, and passes verified facts to Gemini for phrasing. Gemini does not decide the statistics. Unsupported or unavailable facts are reported instead of fabricated. Provider errors can still make generated wording unavailable.
+**Ask the Match:** the backend classifies supported questions, calculates scorer/runs/wickets/overs/run-rate from stored ball records, and passes verified facts to the configured provider for phrasing. The model does not decide the statistics. Unsupported or unavailable facts are reported instead of fabricated. Provider errors can still make generated wording unavailable; the current code returns a labelled database-fact fallback.
 
-**Innings summaries:** completion queues a persisted summary job with match/innings facts; a worker requests three highlights. This integration is also subject to Gemini quota and availability.
+**Innings summaries:** completion queues a persisted summary job with match/innings facts; a worker requests three highlights. This integration is also subject to provider quota and availability.
 
 ## 10. Frontend architecture and accessibility
 
-React pages cover home, match centre, match detail, auth and protected admin panel. Hooks keep match fetch, sequence-aware WebSocket delivery and API health separate from presentation. The UI includes loading, error and empty states, keyboard-operable controls, labelled inputs, status text and responsive layouts. Dark/light theme preference is handled in the browser. The PWA caches the app shell and a latest public demo snapshot for offline score viewing; live chat, predictions and updates still require a network.
+React pages cover home, match centre, match detail, auth and protected admin panel. Hooks keep match fetch, sequence-aware WebSocket delivery and API health separate from presentation. The UI includes loading, error and empty states, keyboard-operable controls, labelled inputs, status text and responsive layouts. Dark/light theme preference is handled in the browser. The PWA has a web manifest, an install affordance, a service worker and an app-shell cache. The worker network-first caches public demo snapshot/scorecard/ball/commentary GET responses; when offline, the saved score can be shown, while chat, predictions and new live updates require a network. Cache contents are public demo data, never auth tokens or private API responses.
 
 ## 11. Failure behavior and operational truth
 
 | Failure | Current behavior | What remains unavailable |
 |---|---|---|
-| Gemini quota/rate limit (`429`) | Delivery writes and scoreboard continue; commentary jobs retry with backoff/attempt cap. Chat moderation uses its explicit-abuse fallback. | AI wording, commentary freshness and generated summaries may be delayed or absent. |
+| AI-provider quota/rate limit (`429`) | Delivery writes and scoreboard continue; commentary jobs retry with backoff/attempt cap. Chat moderation uses its explicit-abuse fallback. | AI wording, commentary freshness and generated summaries may be delayed or absent. |
 | Redis disconnect | PostgreSQL remains the durable source; periodic reconciliation replays deliveries to connected clients. | Cross-instance immediate wake-ups and shared Redis cache are degraded; fallback may add up to the reconciliation interval. |
 | Browser disconnect | Client reconnects with its last processed `seq` and the server replays later persisted rows. | No updates while offline; PWA only displays saved score data. |
 | PostgreSQL unavailable | Health may fail and durable delivery/prediction/chat operations cannot safely continue. | Writes and authoritative replay; Redis is not a substitute for PostgreSQL. |
 | Render free instance cold start | First request may wait while the instance wakes. | Sub-second first response cannot be guaranteed while cold. |
 
-Current production logs have shown Gemini `429` and Redis connection failure. This architecture preserves score data on PostgreSQL, but those logs mean AI text and Redis fanout are not currently confirmed healthy. See [Redis stream setup](docs/REDIS_STREAM.md) and [API reference](docs/API.md).
+Production has previously reported AI-provider `429` and Redis connection errors. PostgreSQL remains the score source of truth and periodic reconciliation is the Redis fallback. A `200` health response alone does not prove AI quota or Redis cross-instance fanout is healthy. The current AI-provider status is exposed through `GET /api/ai/status`; see [Redis stream setup](docs/REDIS_STREAM.md) and [API reference](docs/API.md).
 
 ## 12. Scaling path and known limits
 
-For multiple API instances, keep PostgreSQL as the durable log, use Redis Pub/Sub only for cross-instance wake-ups, and retain replay/reconciliation. The local 50-client test is a correctness/latency smoke test, not a public production capacity claim. At much higher fan counts, likely pressure points are WebSocket connection memory/file descriptors, per-client socket writes, PostgreSQL read/connection load for many distinct cursors, and single-instance simulator/worker throughput. Scale with measured capacity: multiple stateless API instances, adequately sized Redis, PostgreSQL pool/read planning, bounded broadcast batches and queue workers, and production-like load tests. Avoid claiming a 100,000-fan capacity without those measurements.
+For multiple API instances, keep PostgreSQL as the durable log, use Redis Pub/Sub only for cross-instance wake-ups, and retain replay/reconciliation. A production smoke run opened 50 simultaneous WebSocket clients and measured a **665 ms first-client-to-p95 fanout spread** for one delivery. This is a point-in-time sample and does not measure commit-to-first-client time, sustained throughput, or 100,000-fan capacity. At much higher fan counts, likely pressure points are WebSocket connection memory/file descriptors, per-client socket writes, PostgreSQL read/connection load for many distinct cursors, and single-instance simulator/worker throughput. Scale with measured capacity: multiple stateless API instances, adequately sized Redis, PostgreSQL pool/read planning, bounded broadcast batches and queue workers, and production-like load tests.
 
 ## 13. Reviewer walkthrough map
 
-1. Start with the system/deployment diagrams and identify browser, API, PostgreSQL, Redis and Gemini trust boundaries.
+1. Start with the system/deployment diagrams and identify browser, API, PostgreSQL, Redis and configured AI-provider trust boundaries.
 2. Follow a ball from `DeliveryService` to a PostgreSQL commit, after-commit wake-up and `DeliverySocketHandler` replay.
 3. Explain reconnect correctness using the client cursor and database-backed `sequence_number`.
 4. Explain role enforcement with `AuthService`, `AdminBootstrap` and `SecurityConfig`; public signup always creates FAN.
@@ -303,3 +303,28 @@ For multiple API instances, keep PostgreSQL as the durable log, use Redis Pub/Su
 7. Review the failure table and avoid presenting local load-test numbers as production SLOs.
 
 See [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for a timed presentation outline.
+
+## 14. Live verification snapshot and repeatable checks
+
+The public implementation was checked on **23 December 2026**. Results below are point-in-time evidence, not an availability promise:
+
+| Flow | Observed result |
+|---|---|
+| HTTP | `/api/health`, `/api/matches`, `/api/matches/demo/scorecard`, `/balls`, `/commentary`, `/leaderboard`, `/chat`, `/prediction-window`, `/ask` and `/api/ai/status` responded during smoke runs. Ask returned a PostgreSQL-derived fact but labelled AI wording unavailable. |
+| Live delivery | One 50-client run delivered the same increasing sequence to every client; first-client-to-p95 spread was 665 ms. |
+| Reconnect | After a 5.6-second disconnected interval, the socket replayed two missed ball sequences in increasing order. |
+| Chat read | GET returned stored messages and `/ws/chat` returned its initial snapshot. Anonymous POST correctly returned `401`. A signed-in message write and its broadcast were not exercised in the read-only check. |
+| Auth | Auth service/JWT behavior has unit coverage. The latest production smoke run skipped FAN login because no disposable test account credentials were supplied, so production FAN-versus-ADMIN behavior was not confirmed there. |
+| Predictions | Window and leaderboard GETs responded. Authenticated create, duplicate, lock and settlement were not run against production. |
+| AI | Provider status reported Groq configured but rate-limited. The service returned its verified-facts Ask fallback; this is not AI-generated wording. |
+| PWA | Service-worker offline logic has three passing automated tests. The current production review did not perform a browser-level offline session. |
+
+Run the public live checks from `frontend`:
+
+```powershell
+npm run test:live
+```
+
+The default is read-only and opens 50 WebSocket connections, waits for a fresh sequence, tests API replay and reconnect replay, and reports an AI-provider warning if status is rate-limited. To test FAN login and ADMIN denial, set `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` to a disposable fan account. To additionally test one prediction, duplicate rejection, one chat write and its WebSocket broadcast, set `LIVE_ALLOW_WRITES=true`; this permanently adds one prediction and one labelled chat message to the live database. See [docs/LIVE_SMOKE_CHECK.md](docs/LIVE_SMOKE_CHECK.md) before enabling writes.
+
+Local automated verification on the same project snapshot: Maven ran 41 tests with 0 failures and 0 errors; two opt-in PostgreSQL/provider integration tests were skipped. PWA tests ran 3/3 successfully and the frontend production build passed. The opt-in integration suite needs a fresh disposable PostgreSQL database and must not be run against production.
