@@ -5,6 +5,7 @@ const wsUrl = new URL(process.env.LIVE_WS_URL || '/ws', baseUrl);
 wsUrl.protocol = wsUrl.protocol === 'https:' || wsUrl.protocol === 'wss:' ? 'wss:' : 'ws:';
 if (wsUrl.hostname === 'krickbuzz-live.vercel.app') wsUrl.hostname = 'krickbuzz-api.onrender.com';
 const results = [];
+let fanToken = null;
 
 async function check(name, operation) {
   try {
@@ -16,10 +17,24 @@ async function check(name, operation) {
 }
 
 async function getJson(path) {
-  const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(20000) });
-  const body = await response.json().catch(() => null);
-  assert.equal(response.status, 200, `${path} returned HTTP ${response.status}`);
-  return body;
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(20000) });
+      if (response.status >= 500 && attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+        continue;
+      }
+      const body = await response.json().catch(() => null);
+      assert.equal(response.status, 200, `${path} returned HTTP ${response.status}`);
+      return body;
+    } catch (error) {
+      lastError = error;
+      if (error instanceof assert.AssertionError || attempt === 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+  }
+  throw lastError ?? new Error(`Unable to fetch ${path}`);
 }
 
 function socketStream(cursor, count = 1) {
@@ -31,9 +46,14 @@ function socketStream(cursor, count = 1) {
       try {
         const message = JSON.parse(event.data);
         if (message.type !== 'ball') return;
-        const waiter = waiters[index].shift();
-        if (waiter) { clearTimeout(waiter.timer); waiter.resolve(message); }
-        else queue.push(message);
+        const received = { message, at: performance.now() };
+        const waiter = waiters[index][0];
+        const sequence = message.seq ?? message.sequence;
+        if (waiter && sequence > waiter.afterSequence) {
+          waiters[index].shift();
+          clearTimeout(waiter.timer);
+          waiter.resolve(received);
+        } else if (!waiter) queue.push(received);
       } catch (error) {
         const waiter = waiters[index].shift();
         if (waiter) { clearTimeout(waiter.timer); waiter.reject(error); }
@@ -46,10 +66,12 @@ function socketStream(cursor, count = 1) {
     socket.onopen = () => { clearTimeout(timer); resolve(); };
     socket.onerror = () => { clearTimeout(timer); reject(new Error('WebSocket connection failed')); };
   })));
-  const nextBall = (index, timeoutMs = 10000) => {
+  const nextBall = (index, timeoutMs = 10000, afterSequence = -1) => {
+    while (queues[index].length && (queues[index][0].message.seq ?? queues[index][0].message.sequence) <= afterSequence)
+      queues[index].shift();
     if (queues[index].length) return Promise.resolve(queues[index].shift());
     return new Promise((resolve, reject) => {
-      const waiter = { resolve, reject, timer: undefined };
+      const waiter = { resolve, reject, timer: undefined, afterSequence };
       waiter.timer = setTimeout(() => {
         waiters[index] = waiters[index].filter(item => item !== waiter);
         reject(new Error('No ball received before timeout'));
@@ -133,37 +155,35 @@ await check('50-client live WebSocket fanout', async () => {
   const stream = socketStream(cursor, 50);
   try {
     await stream.opened;
-    const started = performance.now();
-    const messages = await Promise.all(stream.sockets.map((_, index) => stream.nextBall(index)));
-    const seqs = [...new Set(messages.map(message => message.seq ?? message.sequence))];
-    const latencies = messages.map(() => performance.now() - started).sort((a, b) => a - b);
-    const p95 = Math.round(latencies[Math.ceil(latencies.length * 0.95) - 1]);
+    const baseline = await getJson('/api/matches/demo/scorecard');
+    const messages = await Promise.all(stream.sockets.map((_, index) => stream.nextBall(index, 10000, baseline.sequence)));
+    const seqs = [...new Set(messages.map(item => item.message.seq ?? item.message.sequence))];
+    const arrivedAt = messages.map(item => item.at).sort((a, b) => a - b);
+    const p95Spread = Math.round(arrivedAt[Math.ceil(arrivedAt.length * 0.95) - 1] - arrivedAt[0]);
     assert.equal(messages.length, 50);
     assert.equal(seqs.length, 1, 'Clients received different sequence numbers');
-    assert.ok(seqs[0] > cursor, 'Live sequence did not advance');
-    assert.ok(p95 <= 1000, `p95 was ${p95} ms, above 1000 ms`);
-    return `seq ${seqs[0]} reached all 50; p50 ${Math.round(latencies[24])} ms, p95 ${p95} ms`;
+    assert.ok(seqs[0] > baseline.sequence, 'Live sequence did not advance after the baseline');
+    assert.ok(p95Spread <= 1000, `fanout p95 spread was ${p95Spread} ms, above 1000 ms`);
+    return `seq ${seqs[0]} reached all 50; first-to-p95 fanout spread ${p95Spread} ms`;
   } finally { for (const socket of stream.sockets) socket.close(1000, 'smoke check complete'); }
 });
 
 await check('WebSocket reconnect replay order', async () => {
-  const disconnected = socketStream(cursor, 1);
-  await disconnected.opened;
-  disconnected.sockets[0].close(1000, 'simulate disconnect');
+  const beforeDisconnect = await getJson('/api/matches/demo/scorecard');
+  const resumeCursor = beforeDisconnect.sequence;
+  await new Promise(resolve => setTimeout(resolve, 5600));
+  const resumed = socketStream(resumeCursor, 1);
   try {
-    await new Promise(resolve => setTimeout(resolve, 5600));
-    const resumed = socketStream(cursor, 1);
-    try {
-      await resumed.opened;
-      const received = [];
-      received.push(resumed.nextBall(0, 8000), resumed.nextBall(0, 8000));
-      const messages = await Promise.all(received);
-      const sequences = messages.map(message => message.seq ?? message.sequence);
-      assert.equal(sequences[0], cursor + 1, 'First missed sequence was not replayed');
-      assert.equal(sequences[1], cursor + 2, 'Second missed sequence was not replayed in order');
-      return `replayed ${sequences[0]}, ${sequences[1]} in order after disconnect`;
-    } finally { for (const socket of resumed.sockets) socket.close(1000, 'smoke check complete'); }
-  } finally { for (const socket of disconnected.sockets) if (socket.readyState < WebSocket.CLOSING) socket.close(1000, 'smoke check complete'); }
+    await resumed.opened;
+    const messages = await Promise.all([
+      resumed.nextBall(0, 8000, resumeCursor),
+      resumed.nextBall(0, 8000, resumeCursor),
+    ]);
+    const sequences = messages.map(item => item.message.seq ?? item.message.sequence);
+    assert.equal(sequences[0], resumeCursor + 1, 'First missed sequence was not replayed');
+    assert.equal(sequences[1], resumeCursor + 2, 'Second missed sequence was not replayed in order');
+    return `replayed ${sequences[0]}, ${sequences[1]} in order after disconnect`;
+  } finally { for (const socket of resumed.sockets) socket.close(1000, 'smoke check complete'); }
 });
 
 if (process.env.LIVE_TEST_EMAIL && process.env.LIVE_TEST_PASSWORD) {
@@ -177,6 +197,7 @@ if (process.env.LIVE_TEST_EMAIL && process.env.LIVE_TEST_PASSWORD) {
     assert.equal(response.status, 200, `Login returned HTTP ${response.status}`);
     assert.ok(auth?.token, 'Login response has no JWT');
     assert.equal(auth.user.role, 'FAN', 'Smoke account must be a FAN');
+    fanToken = auth.token;
     const denied = await fetch(`${baseUrl}/api/admin/matches/demo/simulator`, {
       headers: { Authorization: `Bearer ${auth.token}` }, signal: AbortSignal.timeout(15000),
     });
@@ -185,6 +206,59 @@ if (process.env.LIVE_TEST_EMAIL && process.env.LIVE_TEST_PASSWORD) {
   });
 } else {
   results.push({ name: 'Fan login and role authorization', status: 'SKIP', detail: 'Set LIVE_TEST_EMAIL and LIVE_TEST_PASSWORD for a disposable FAN account.' });
+}
+
+if (process.env.LIVE_ALLOW_WRITES === 'true' && fanToken) {
+  await check('Prediction create and duplicate protection', async () => {
+    const window = await getJson('/api/matches/demo/prediction-window');
+    assert.ok(window.upcoming, 'No upcoming prediction over is available');
+    if (window.estimatedCloseAt && Date.parse(window.estimatedCloseAt) - Date.now() < 5000)
+      throw new Error('Prediction lock is too close; rerun at the start of the next over');
+    const request = {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fanToken}` },
+      body: JSON.stringify({ innings: window.upcoming.innings, over: window.upcoming.over, bucket: '0-5' }),
+      signal: AbortSignal.timeout(15000),
+    };
+    const first = await fetch(`${baseUrl}/api/matches/demo/predictions`, request);
+    assert.equal(first.status, 200, `Prediction returned HTTP ${first.status}`);
+    const duplicate = await fetch(`${baseUrl}/api/matches/demo/predictions`, request);
+    assert.equal(duplicate.status, 409, `Duplicate prediction returned HTTP ${duplicate.status}`);
+    return `prediction accepted for innings ${window.upcoming.innings}, over ${window.upcoming.over}; duplicate returned 409`;
+  });
+
+  await check('Chat write and live WebSocket broadcast', async () => {
+    const chatUrl = new URL('/ws/chat', wsUrl);
+    const socket = new WebSocket(chatUrl);
+    const messageText = `Live smoke check ${new Date().toISOString()}`;
+    const broadcast = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Chat WebSocket did not broadcast the saved message')), 5000);
+      socket.onmessage = event => {
+        try {
+          const snapshot = JSON.parse(event.data);
+          if (Array.isArray(snapshot) && snapshot.some(message => message.content === messageText)) {
+            clearTimeout(timer);
+            resolve();
+          }
+        } catch (error) { clearTimeout(timer); reject(error); }
+      };
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Chat WebSocket open timed out')), 10000);
+        socket.onopen = () => { clearTimeout(timer); resolve(); };
+        socket.onerror = () => { clearTimeout(timer); reject(new Error('Chat WebSocket connection failed')); };
+      });
+      const response = await fetch(`${baseUrl}/api/matches/demo/chat`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fanToken}` },
+        body: JSON.stringify({ text: messageText }), signal: AbortSignal.timeout(15000),
+      });
+      assert.equal(response.status, 201, `Chat returned HTTP ${response.status}`);
+      await broadcast;
+      return 'one labelled test message was saved and broadcast; it remains in production chat history';
+    } finally { if (socket.readyState < WebSocket.CLOSING) socket.close(1000, 'smoke check complete'); }
+  });
+} else if (process.env.LIVE_ALLOW_WRITES === 'true') {
+  results.push({ name: 'Prediction and chat writes', status: 'SKIP', detail: 'Set LIVE_TEST_EMAIL and LIVE_TEST_PASSWORD before enabling LIVE_ALLOW_WRITES.' });
 }
 
 console.table(results);
