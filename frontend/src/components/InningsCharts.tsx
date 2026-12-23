@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { BarChart3 } from 'lucide-react';
 import type { InningsScorecard } from '../api/scorecard';
 
-const colors = ['#34d399', '#60a5fa', '#fbbf24', '#c084fc'];
+const colors = ['#35d17d', '#60a5fa', '#fbbf24', '#c084fc'];
 
 export function InningsCharts({ innings }: { innings: InningsScorecard }) {
   const gradient = useId().replace(/:/g, '');
@@ -37,11 +37,11 @@ export function InningsCharts({ innings }: { innings: InningsScorecard }) {
         <figcaption className="font-semibold text-white">Run progression</figcaption>
         <p className="text-xs text-slate-400">Cumulative runs by over</p>
         <svg viewBox="0 0 570 210" role="img" aria-label={`Run progression: ${innings.runs} runs after ${innings.overs} overs`} className="mt-3 w-full">
-          <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#34d399" stopOpacity=".35" /><stop offset="1" stopColor="#34d399" stopOpacity=".02" /></linearGradient></defs>
+          <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#35d17d" stopOpacity=".38" /><stop offset="1" stopColor="#35d17d" stopOpacity=".02" /></linearGradient></defs>
           {[0, .25, .5, .75, 1].map(t => <g key={t}><line x1="38" x2="548" y1={y(t * maxTotal, maxTotal)} y2={y(t * maxTotal, maxTotal)} stroke="currentColor" opacity=".13" />
             <text x="30" y={y(t * maxTotal, maxTotal) + 4} textAnchor="end" fill="currentColor" fontSize="11" opacity=".7">{Math.round(t * maxTotal)}</text></g>)}
           <polygon points={area} fill={`url(#${gradient})`} />
-          <polyline points={line} fill="none" stroke="#34d399" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+          <polyline points={line} fill="none" stroke="#35d17d" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
           {ticks.map(t => <text key={t} x={x(t)} y="199" textAnchor="middle" fill="currentColor" opacity=".7" fontSize="11">{t}</text>)}
         </svg>
       </figure>
@@ -52,7 +52,7 @@ export function InningsCharts({ innings }: { innings: InningsScorecard }) {
           {[0, .25, .5, .75, 1].map(t => <g key={t}><line x1="38" x2="548" y1={y(t * maxRuns, maxRuns)} y2={y(t * maxRuns, maxRuns)} stroke="currentColor" opacity=".13" />
             <text x="30" y={y(t * maxRuns, maxRuns) + 4} textAnchor="end" fill="currentColor" fontSize="11" opacity=".7">{Math.round(t * maxRuns)}</text></g>)}
           {overs.map(o => { const width = 510 / maxOver; return <rect key={o.number} x={38 + (o.number - 1) * width + width * .15}
-            y={y(o.runs, maxRuns)} width={width * .7} height={178 - y(o.runs, maxRuns)} rx="2" fill={o.wickets ? '#f87171' : '#60a5fa'}>
+            y={y(o.runs, maxRuns)} width={width * .7} height={178 - y(o.runs, maxRuns)} rx="2" fill={o.wickets ? '#f87171' : '#35d17d'}>
             <title>Over {o.number}: {o.runs} runs, {o.wickets} wickets</title></rect>; })}
           {ticks.map(t => <text key={t} x={x(t)} y="199" textAnchor="middle" fill="currentColor" opacity=".7" fontSize="11">{t}</text>)}
         </svg>
