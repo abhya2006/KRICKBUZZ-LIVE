@@ -41,15 +41,18 @@ export function StadiumIllustration() {
       <path d="M280 105L110 190h65zM280 105l40 85h62zM280 105l205 85h65z" fill="#a5e58a" opacity=".24" />
       <ellipse cx="280" cy="166" rx="230" ry="40" fill="none" stroke="#83c5a2" strokeOpacity=".5" />
       <path d="M267 124h26l13 53h-52z" fill="#a6a16e" opacity=".8" />
-      {/* Tiny animated match scene: bowler delivers, batter swings, ball flies. */}
+      {/* Original illustrated legends scene: Virat bats, Rohit runs and Dhoni keeps. */}
       <g className="match-player match-bowler" fill="none" stroke="#e9fff2" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="211" cy="119" r="4.5" fill="#e9fff2" stroke="none" />
         <path d="M211 125l1 13m0-8l-7 5m7-5l7-8m-7 16l-6 13m6-13l8 12" />
       </g>
-      <g className="match-player match-batter" fill="none" stroke="#e9fff2" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="333" cy="120" r="5" fill="#e9fff2" stroke="none" />
-        <path d="M329 125l-3 15m3-12l-8 8m8-8l9 7m-9 5l-7 15m7-15l8 15" />
-        <path d="M329 126q5-6 10-1l1 8-12-1z" fill="#35d17d" stroke="#d8fbe7" strokeWidth="1.5" />
+      <g className="match-player match-batter" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="333" cy="120" r="5" fill="#bd815e" />
+        <path d="M328 119q1-7 8-5l4 5-2 1q-4-4-10-1z" fill="#17243b" />
+        <path d="M329 126l-3 14m3-12l-8 8m8-8l9 7m-9 5l-7 15m7-15l8 15" fill="none" stroke="#e9fff2" strokeWidth="3.4" />
+        <path d="M329 126q5-6 10-1l1 8-12-1z" fill="#176bd1" stroke="#d8fbe7" strokeWidth="1.5" />
+        <text x="334" y="132" textAnchor="middle" fontSize="4" fontWeight="700" fill="#fff">18</text>
+        <path d="M320 143l-2 8m15-8l4 8" stroke="#f3f5ec" strokeWidth="2.4" />
       </g>
       <g className="match-bat-motion">
         <path d="M341 138l16-25 4 2-13 27z" fill="#eacb85" stroke="#fff0bf" strokeWidth="1" />
@@ -60,6 +63,26 @@ export function StadiumIllustration() {
         <animateMotion path="M211 132 Q268 111 329 140 Q389 105 478 62" dur="4.6s" repeatCount="indefinite" rotate="auto" />
       </circle>
       <circle className="match-impact" cx="333" cy="137" r="5" fill="#d7fbe5" />
+      <g className="match-player match-rohit" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="281" cy="132" r="4.3" fill="#bd815e" />
+        <path d="M277 131q1-6 6-4l3 4q-4-2-9 0z" fill="#17243b" />
+        <path d="M278 137l-2 11-5 8m7-8l5 8m-5-14l-6 6m6-6l6 5" fill="none" stroke="#e9fff2" strokeWidth="3" />
+        <path d="M278 137q4-4 8 0l-1 7-8-1z" fill="#247be0" stroke="#d8fbe7" strokeWidth="1.2" />
+        <text x="281" y="142" textAnchor="middle" fontSize="3.7" fontWeight="700" fill="#fff">45</text>
+      </g>
+      <g className="match-player match-dhoni" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="386" cy="132" r="4.5" fill="#bd815e" />
+        <path d="M382 131q0-6 6-5l3 5-2 1q-3-3-7-1z" fill="#263b31" />
+        <path d="M382 137l-2 8-7 5m9-5l8 5m-9-12l-7 4m7-4l8 4" fill="none" stroke="#e9fff2" strokeWidth="3" />
+        <path d="M382 137q4-4 8 0l1 6-10 0z" fill="#145dbb" stroke="#d8fbe7" strokeWidth="1.2" />
+        <path d="M372 148l4 4 3-4m9 0l4 4 3-4" fill="none" stroke="#edc970" strokeWidth="2.2" />
+        <text x="386" y="142" textAnchor="middle" fontSize="3.7" fontWeight="700" fill="#fff">7</text>
+      </g>
+      <g className="legend-tags" fontFamily="system-ui, sans-serif" fontSize="5.5" fontWeight="700" textAnchor="middle">
+        <g><rect x="310" y="157" width="58" height="10" rx="4" fill="#07111f" fillOpacity=".86" /><text x="339" y="164" fill="#d7fbe5">VIRAT KOHLI · 18</text></g>
+        <g><rect x="249" y="157" width="60" height="10" rx="4" fill="#07111f" fillOpacity=".86" /><text x="279" y="164" fill="#d7fbe5">ROHIT SHARMA · 45</text></g>
+        <g><rect x="369" y="157" width="54" height="10" rx="4" fill="#07111f" fillOpacity=".86" /><text x="396" y="164" fill="#d7fbe5">MS DHONI · 7</text></g>
+      </g>
       {[48, 512].map((x) => (
         <g key={x} className={`stadium-floodlight ${x < 100 ? "floodlight-left" : "floodlight-right"}`}>
           <path d={`M${x - 3} 112l2-77h3l3 77`} fill="#263c49" stroke="#648080" />
