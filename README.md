@@ -56,6 +56,8 @@ npm run test:pwa
 
 `test:pwa` exercises the service worker's offline app-shell, cached-scorecard, and no-cache error paths without external services.
 
+To check the deployed public contract, 50-client WebSocket fanout and reconnect replay, run `npm run test:live` from `frontend`. It is read-only by default. Set `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` to additionally test FAN login and server-side ADMIN denial. See [Live smoke check](docs/LIVE_SMOKE_CHECK.md) for details.
+
 ## Deployment configuration
 
 The container configuration builds the Java service and static frontend, with PostgreSQL storage and a same-origin HTTP and WebSocket proxy. Docker must be running.
