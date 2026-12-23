@@ -19,11 +19,22 @@ export function StadiumIllustration() {
       <path fill="url(#stadium-sky)" d="M0 0h560v190H0z" />
       <path d="M0 87Q280 22 560 87v50Q280 80 0 137z" fill="#101f30" />
       <path d="M0 94Q280 35 560 94M0 106Q280 48 560 106M0 119Q280 62 560 119" fill="none" stroke="#406477" strokeWidth="2" />
-      <g fill="#7aa89e" opacity=".55">
-        {Array.from({ length: 84 }, (_, i) => {
-          const x = i * 7;
-          const curve = 34 * Math.pow((x - 280) / 280, 2);
-          return <circle key={i} cx={x} cy={66 + curve + (i % 3) * 5} r="1.2" />;
+      {/* A packed crowd: small heads and shoulders follow the curved seating tiers. */}
+      <g opacity=".9">
+        {Array.from({ length: 3 * 112 }, (_, i) => {
+          const row = Math.floor(i / 112);
+          const seat = i % 112;
+          const x = 3 + seat * 5;
+          const curve = 31 * Math.pow((x - 280) / 280, 2);
+          const y = 43 + curve + row * 8 + (seat % 2) * 1.5;
+          const shirts = ["#e4ece4", "#edc970", "#72e69e", "#d88376", "#94b9df", "#b6a5d8"];
+          const shirt = shirts[(seat * 7 + row * 3) % shirts.length];
+          return (
+            <g key={`${row}-${seat}`}>
+              <circle cx={x} cy={y} r="1.15" fill="#e8c5a2" />
+              <path d={`M${x - 1.7} ${y + 1.4}q1.7-1.1 3.4 0l.6 3.4h-4.6z`} fill={shirt} />
+            </g>
+          );
         })}
       </g>
       <ellipse cx="280" cy="163" rx="365" ry="60" fill="url(#stadium-grass)" stroke="#55947a" strokeWidth="1.5" />
@@ -50,7 +61,7 @@ export function StadiumIllustration() {
       </circle>
       <circle className="match-impact" cx="333" cy="137" r="5" fill="#d7fbe5" />
       {[48, 512].map((x) => (
-        <g key={x}>
+        <g key={x} className={`stadium-floodlight ${x < 100 ? "floodlight-left" : "floodlight-right"}`}>
           <path d={`M${x - 3} 112l2-77h3l3 77`} fill="#263c49" stroke="#648080" />
           <circle cx={x} cy="33" r="42" fill="url(#stadium-glow)" />
           <rect x={x - 17} y="26" width="34" height="12" rx="3" fill="#b5ffe0" />

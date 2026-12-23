@@ -560,6 +560,9 @@
   animation: stadium-glow 7s ease-in-out infinite;
 }
 .broadcast-stadium-art svg { width: 100%; height: 100%; }
+.stadium-floodlight { transform-box: fill-box; transform-origin: center; }
+.floodlight-left { animation: floodlight-flicker 4.2s ease-in-out infinite; }
+.floodlight-right { animation: floodlight-flicker 5.1s ease-in-out -2.3s infinite; }
 .match-ball-still { display: none; }
 .match-ball-motion { filter: drop-shadow(0 0 5px rgba(239,68,68,.9)); }
 .match-batter { transform-origin: 333px 138px; animation: batter-ready 2.2s ease-in-out infinite; }
@@ -638,6 +641,16 @@
 @keyframes floodlight-sweep {
   0%, 100% { transform: translateX(-26px); opacity: .24; }
   50% { transform: translateX(34px); opacity: .6; }
+}
+@keyframes floodlight-flicker {
+  0%, 12%, 22%, 48%, 100% { opacity: 1; }
+  14% { opacity: .18; }
+  16% { opacity: .92; }
+  18% { opacity: .28; }
+  20% { opacity: .96; }
+  62% { opacity: .82; }
+  64% { opacity: .24; }
+  67% { opacity: 1; }
 }
 @keyframes batter-ready {
   0%, 20%, 100% { transform: translateY(0) rotate(0); }
