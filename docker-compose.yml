@@ -1,7 +1,6 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: krickbuzz-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-krickbuzz}
@@ -15,6 +14,20 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-krickbuzz} -d ${POSTGRES_DB:-krickbuzz}"]
       interval: 10s
       timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - krickbuzz_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
       retries: 5
 
   prometheus:
@@ -41,7 +54,7 @@ services:
       - prometheus
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD before starting observability}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-__unset__}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_SERVER_DOMAIN: localhost
     ports:
@@ -49,8 +62,12 @@ services:
     volumes:
       - krickbuzz_grafana_data:/var/lib/grafana
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - 'test "$$GF_SECURITY_ADMIN_PASSWORD" != "__unset__" && test -n "$$GF_SECURITY_ADMIN_PASSWORD" || { echo "Set GRAFANA_ADMIN_PASSWORD before starting the observability profile" >&2; exit 1; }; exec /run.sh'
 
 volumes:
   krickbuzz_pgdata:
+  krickbuzz_redis_data:
   krickbuzz_prometheus_data:
   krickbuzz_grafana_data:

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:pwa": "node --test scripts/pwa-offline.test.mjs",
-    "test:live": "node scripts/live-smoke-check.mjs"
+    "test:live": "node scripts/live-smoke-check.mjs",
+    "test:load:matrix": "node ../scripts/run-ws-load-matrix.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

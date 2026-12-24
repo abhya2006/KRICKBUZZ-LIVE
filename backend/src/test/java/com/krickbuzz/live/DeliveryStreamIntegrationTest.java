@@ -82,6 +82,7 @@ class DeliveryStreamIntegrationTest {
     @Test
     void concurrentWritersAndClientsReplayWithoutGaps() throws Exception {
         HttpClient client = HttpClient.newHttpClient();
+        verifyAuthContracts(client);
         URI metricsUri = URI.create("http://127.0.0.1:" + port + "/actuator/prometheus");
         var hiddenMetrics = client.send(HttpRequest.newBuilder(metricsUri).GET().build(), HttpResponse.BodyHandlers.ofString());
         assertNotEquals(200, hiddenMetrics.statusCode(), "Metrics must reject requests without the scrape token");
@@ -212,6 +213,30 @@ class DeliveryStreamIntegrationTest {
         }
     }
 
+    private void verifyAuthContracts(HttpClient client) throws Exception {
+        URI signupUri = URI.create("http://127.0.0.1:" + port + "/api/auth/signup");
+        String signupBody = "{\"email\":\"auth-integration@example.test\",\"password\":\"SafePass123\","
+                + "\"name\":\"Integration Fan\",\"role\":\"ADMIN\"}";
+        var signup = client.send(HttpRequest.newBuilder(signupUri).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(signupBody)).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, signup.statusCode(), signup.body());
+        JsonNode created = json.readTree(signup.body());
+        assertEquals("FAN", created.path("user").path("role").asText(), "Signup must not accept ADMIN role assignment");
+        assertFalse(signup.body().contains("passwordHash"), "Password hashes must not be returned");
+        assertTrue(created.path("token").isTextual() && !created.path("token").asText().isBlank());
+
+        URI loginUri = URI.create("http://127.0.0.1:" + port + "/api/auth/login");
+        var validLogin = client.send(HttpRequest.newBuilder(loginUri).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"auth-integration@example.test\",\"password\":\"SafePass123\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, validLogin.statusCode(), validLogin.body());
+        assertEquals("FAN", json.readTree(validLogin.body()).path("user").path("role").asText());
+        var invalidLogin = client.send(HttpRequest.newBuilder(loginUri).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"auth-integration@example.test\",\"password\":\"WrongPass123\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, invalidLogin.statusCode());
+    }
+
     private int postChat(HttpClient client, URI uri, String token, String text) throws Exception {
         return client.send(HttpRequest.newBuilder(uri).header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + token)
@@ -264,8 +289,8 @@ class DeliveryStreamIntegrationTest {
             java.util.Arrays.sort(elapsed);
             System.out.printf("50-client local delivery completion: p50=%dms p95=%dms max=%dms (includes simulation and collection)%n",
                     elapsed[24], elapsed[47], elapsed[49]);
-            assertTrue(elapsed[47] <= 1000,
-                    "50-client p95 delivery must be <= 1000ms, was " + elapsed[47] + "ms");
+            assertTrue(elapsed[49] <= 1000,
+                    "Every 50-client delivery must be <= 1000ms, max was " + elapsed[49] + "ms");
         } finally {
             for (var socket : sockets) socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
             for (var future : pending) if (!future.isDone()) future.cancel(true);

@@ -25,7 +25,9 @@ public class CommentaryWorker {
 
     public CommentaryWorker(CommentaryStore store, GeminiClient gemini) { this.store = store; this.gemini = gemini; }
 
-    @Scheduled(fixedDelayString = "${app.ai.commentary-batch-delay:20000}")
+    // Keep the newest delivery close to live. The work stays on this bounded
+    // background executor, so provider latency never blocks score persistence or WS fanout.
+    @Scheduled(fixedDelayString = "${app.ai.commentary-batch-delay:1000}")
     public void tick() {
         if (!gemini.configured() || !busy.compareAndSet(false, true)) return;
         boolean newest = prioritizeNewest.getAndSet(!prioritizeNewest.get());

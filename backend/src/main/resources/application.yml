@@ -96,7 +96,9 @@ app:
     gemini-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
     fallback-provider: ${AI_FALLBACK_PROVIDER:}
     fallback-model: ${AI_FALLBACK_MODEL:}
-    commentary-batch-delay: ${AI_COMMENTARY_BATCH_DELAY:20000}
+    # Keep generated commentary near-live. The worker is asynchronous and batches
+    # verified ball facts, so this polling cadence never blocks score delivery.
+    commentary-batch-delay: ${AI_COMMENTARY_BATCH_DELAY:1000}
   cors:
     # Keep the deployed Vercel origin in the safe default as well as render.yaml.
     # This prevents websocket handshakes being rejected when a Blueprint variable

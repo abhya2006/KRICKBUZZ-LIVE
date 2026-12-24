@@ -82,6 +82,23 @@ function socketStream(cursor, count = 1) {
   return { sockets, opened, nextBall };
 }
 
+async function serverClockOffset() {
+  let best = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const started = Date.now();
+    const response = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const finished = Date.now();
+    assert.equal(response.status, 200, `Clock calibration returned HTTP ${response.status}`);
+    const rawServerMillis = response.headers.get('x-server-time-millis');
+    const serverMillis = Number(rawServerMillis);
+    assert.ok(rawServerMillis !== null && Number.isFinite(serverMillis) && serverMillis > 0,
+      'Health response has no valid server clock header; deploy the current backend first');
+    const candidate = { offset: serverMillis - (started + finished) / 2, roundTrip: finished - started };
+    if (!best || candidate.roundTrip < best.roundTrip) best = candidate;
+  }
+  return best.offset;
+}
+
 let cursor = 0;
 await check('Public match page on submitted origin', async () => {
   const response = await fetch(`${baseUrl}/matches/demo`, { signal: AbortSignal.timeout(20000), redirect: 'error' });
@@ -167,6 +184,7 @@ try {
 }
 
 await check('50-client live WebSocket fanout', async () => {
+  const clockOffsetMs = await serverClockOffset();
   const initial = await getJson('/api/matches/demo/scorecard');
   cursor = initial.sequence;
   const stream = socketStream(cursor, 50);
@@ -174,26 +192,34 @@ await check('50-client live WebSocket fanout', async () => {
     await stream.opened;
     const baseline = await getJson('/api/matches/demo/scorecard');
     let maxLag = 0;
+    let maxFanoutSpread = 0;
     let previousCreatedAt;
     for (let offset = 1; offset <= 4; offset++) {
       const expected = baseline.sequence + offset;
       const ignoreThrough = offset === 1 ? baseline.sequence : -1;
       const messages = await Promise.all(stream.sockets.map((_, index) => stream.nextBall(index, 10000, ignoreThrough)));
+      const receivedAt = [];
       for (const { message, at } of messages) {
         assert.equal(message.seq, expected, 'Clients must receive every ball in order');
         const createdAt = Date.parse(message.createdAt);
         assert.ok(Number.isFinite(createdAt), 'Ball has no valid createdAt timestamp');
-        maxLag = Math.max(maxLag, at - createdAt);
-        assert.ok(at >= createdAt, 'Client clock is behind the server clock');
-        assert.ok(at - createdAt <= 1000, `seq ${expected} took ${at - createdAt} ms to reach a client`);
+        const adjustedArrival = at + clockOffsetMs;
+        receivedAt.push(at);
+        const age = adjustedArrival - createdAt;
+        assert.ok(age >= -1000, 'Server clock calibration disagrees with persisted delivery timestamp');
+        maxLag = Math.max(maxLag, Math.max(0, age));
       }
+      const fanoutSpread = Math.max(...receivedAt) - Math.min(...receivedAt);
+      maxFanoutSpread = Math.max(maxFanoutSpread, fanoutSpread);
+      assert.ok(maxLag <= 1000, `seq ${expected} took ${Math.round(maxLag)} ms from persistence to a client (server clock corrected)`);
+      assert.ok(fanoutSpread <= 1000, `seq ${expected} took ${fanoutSpread} ms to reach all 50 clients`);
       const createdAt = Date.parse(messages[0].message.createdAt);
       if (previousCreatedAt !== undefined) {
         assert.ok(createdAt - previousCreatedAt <= 3000, 'Simulator gap exceeded three seconds');
       }
       previousCreatedAt = createdAt;
     }
-    return `four consecutive balls reached all 50 clients; max arrival lag ${maxLag} ms`;
+    return `four consecutive balls reached all 50 clients; max server-adjusted lag ${Math.round(maxLag)} ms, max first-to-last spread ${maxFanoutSpread} ms`;
   } finally { for (const socket of stream.sockets) socket.close(1000, 'smoke check complete'); }
 });
 

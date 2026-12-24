@@ -40,4 +40,14 @@ $env:CLIENTS = "50"
 node scripts/measure-stream.mjs
 ```
 
-The tool first opens all clients, measures deliveries created after the clients connect, checks sequence continuity and verifies replay from an earlier cursor. Local machine timing does not represent internet or production latency.
+The tool first opens all clients, measures deliveries created after the clients connect, corrects client/server clock skew using `X-Server-Time-Millis`, checks sequence continuity, reports first/last arrival and p50/p95/p99/max event ages, and verifies replay from an earlier cursor. It fails if any measured client is over one second. Local machine timing does not represent internet or production latency.
+
+For the full repeatable 50/100/250/500-client matrix:
+
+```powershell
+cd frontend
+$env:STREAM_BASES = "http://localhost:8080"
+npm run test:load:matrix
+```
+
+To exercise two local instances sharing the same PostgreSQL and Redis services, list both origins in `STREAM_BASES`. The matrix stops with a nonzero exit if any measured client is over 1 second. Record each run's JSON output with the environment and commit; do not extrapolate the 50-client result to larger counts.

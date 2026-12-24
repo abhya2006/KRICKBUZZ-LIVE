@@ -60,4 +60,27 @@ class AIProviderConfigTest {
         assertEquals("gemini", withoutPrimaryKey.status().provider());
         assertTrue(withoutPrimaryKey.configured());
     }
+
+    @Test
+    void providerFailureAlsoUsesConfiguredBackupWithoutChangingFacts() {
+        var json = new ObjectMapper();
+        var facts = Map.of("RUNS", "42");
+        var fields = Set.of("RUNS");
+        var fallback = new GeminiClient("openai", "backup-key", "backup-model", json) {
+            @Override Map<String, String> requestTemplates(String instruction, Map<String, String> suppliedFacts,
+                                                            Set<String> suppliedFields) {
+                assertEquals(facts, suppliedFacts);
+                assertEquals(fields, suppliedFields);
+                return Map.of("RUNS", "Recorded runs: {VALUE}.");
+            }
+        };
+        var primary = new GeminiClient("groq", "primary-key", "primary-model", json, fallback) {
+            @Override Map<String, String> requestTemplates(String instruction, Map<String, String> suppliedFacts,
+                                                            Set<String> suppliedFields) {
+                throw new GeminiException(true, "Provider returned HTTP 503");
+            }
+        };
+        assertEquals(Map.of("RUNS", "Recorded runs: {VALUE}."),
+                primary.templates("Use stored facts", facts, fields));
+    }
 }

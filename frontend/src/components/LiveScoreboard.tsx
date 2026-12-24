@@ -28,7 +28,9 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
       setCommentaryError(false);
     }).catch(() => { if (!controller.signal.aborted) setCommentaryError(true); });
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 4000);
+    // Commentary is persisted asynchronously after the ball event. Poll it
+    // independently at a short interval so the live score WebSocket is unaffected.
+    const timer = window.setInterval(() => void refresh(), 1500);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [match.id]);
 

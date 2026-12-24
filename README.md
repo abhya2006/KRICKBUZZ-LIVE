@@ -24,6 +24,21 @@ The [Render deployment](https://krickbuzz-api.onrender.com) is the submission or
 
 These are point-in-time results, not an uptime or sustained-load guarantee. Rerun `npm run test:live` for current results. Its default mode is read-only.
 
+### Local verification — 24 December 2026
+
+| Check | Result |
+|---|---|
+| Maven unit suite | 50 tests, 0 failures, 2 skipped external integration tests. |
+| Disposable PostgreSQL integration | `DeliveryStreamIntegrationTest` passed with Flyway migrations, signup/login/role rejection, replay, scoring, prediction uniqueness, chat moderation/rate-limit/broadcast, and 50 local WebSocket clients; measured max delivery completion was 127 ms. |
+| Frontend production build | Passed. |
+| PWA checks | 3/3 passed. |
+| npm high-severity audit | 0 vulnerabilities. |
+| Current public 50-client run | **Not verified.** An earlier probe reported 9,294 ms, but a subsequent run detected client/server clock skew, so that latency number is not reliable. Reconnect replay passed; the current clock-calibrated probe must run after deploying this revision. |
+
+The local 50/100/250/500 load matrix is repeatable via `npm run test:load:matrix`. Recent one-instance results varied: warm 50 max 77 ms; 100 max 658 ms; 250 max 1,540 ms (failed); 500 max 686 ms. The first 50-client run immediately after server startup also exceeded one second. These are local measurements, not claims about Render or Vercel.
+
+The backend commentary worker checks for generated work every second by default and the dashboard refreshes commentary every 1.5 seconds. The provider response time and quota still control when AI wording is available; the scoreboard and delivery WebSocket do not wait for it.
+
 ## Local setup
 
 Install Java 21+, Node.js 22 and PostgreSQL 16. Docker Compose can start the local database.
@@ -83,6 +98,8 @@ To check the deployed public contract, 50-client WebSocket fanout and reconnect 
 The optional `LIVE_ALLOW_WRITES=true` mode tests a prediction write/duplicate and a chat write/WebSocket broadcast. It leaves one prediction and one labelled chat message in the production database; only run it with a disposable FAN account when those records are acceptable.
 
 The regular Maven run skips two external integration tests: `DeliveryStreamIntegrationTest` needs a fresh disposable PostgreSQL database and `RUN_ENGINE_INTEGRATION=true`; `GeminiLiveIntegrationTest` needs a Gemini key, a disposable database and `RUN_GEMINI_LIVE_TEST=true`. The live smoke script separately tests public WebSocket fanout/replay without changing match data.
+
+GitHub Actions runs the backend suite with disposable PostgreSQL and Redis services on pull requests and pushes to `main`, then builds the frontend and runs its PWA checks. The Maven CVE scan needs the optional `NVD_API_KEY` repository secret; without it, the workflow reports a notice and skips that scan. The public live smoke job is manual and read-only by default. Configure the optional repository variable `LIVE_BASE_URL` and secrets `LIVE_TEST_EMAIL` / `LIVE_TEST_PASSWORD` for the authenticated smoke checks. Protect `main` by requiring the `Backend and frontend verification` status check and at least one review, and disallow force pushes and branch deletion.
 
 ## Deployment configuration
 

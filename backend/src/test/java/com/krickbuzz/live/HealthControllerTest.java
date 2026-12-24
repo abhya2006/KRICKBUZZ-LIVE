@@ -56,6 +56,8 @@ class HealthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("application/json"))
                 .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .exists("X-Server-Time-Millis"))
                 .andExpect(content().json("{\"status\":\"ok\"}", true));
     }
 }

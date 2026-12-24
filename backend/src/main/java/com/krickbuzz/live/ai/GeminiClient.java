@@ -127,8 +127,16 @@ public class GeminiClient {
         try {
             return active.requestTemplates(instruction, facts, fields);
         } catch (GeminiException ex) {
-            if (active == this && ex.rateLimited() && fallbackConfigured() && !fallback.quotaExhausted()) {
-                return fallback.requestTemplates(instruction, facts, fields);
+            // Fail over on quota, provider errors, timeouts, and invalid responses.
+            // A live commentary request should move to its backup instead of waiting
+            // for a retry loop; the score path never depends on either provider.
+            if (active == this && fallbackConfigured() && !fallback.quotaExhausted()) {
+                try {
+                    return fallback.requestTemplates(instruction, facts, fields);
+                } catch (GeminiException fallbackFailure) {
+                    throw new GeminiException(true, "Primary and backup AI providers are unavailable",
+                            ex.rateLimited() && fallbackFailure.rateLimited());
+                }
             }
             throw ex;
         }
@@ -187,6 +195,8 @@ public class GeminiClient {
                     long requestsResetSeconds = parseReset(requestsReset);
                     long seconds = Math.max(retryAfter, requestsResetSeconds);
                     rateLimitedUntil = Instant.now().plusSeconds(Math.max(30, Math.min(seconds, 86_400)));
+                } else if (response.statusCode() >= 500) {
+                    rateLimitedUntil = Instant.now().plusSeconds(30);
                 }
                 throw new GeminiException(true, provider + " returned HTTP " + response.statusCode(), limited);
             }
@@ -220,6 +230,7 @@ public class GeminiClient {
         } catch (GeminiException ex) { throw ex;
         } catch (Exception ex) {
             lastFailure = ex instanceof java.net.http.HttpTimeoutException ? "Provider request timed out" : "Provider returned an invalid response";
+            rateLimitedUntil = Instant.now().plusSeconds(30);
             throw new GeminiException(true, "AI request failed or timed out");
         }
     }
