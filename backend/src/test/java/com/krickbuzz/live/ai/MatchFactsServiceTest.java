@@ -64,6 +64,23 @@ class MatchFactsServiceTest {
                 service.verified(matchId, "Sabse zyada run kisne banaye?").values());
         assertEquals(Map.of("TOP_SCORER", "A. Batter (32 batter runs)"),
                 service.verified(matchId, "टॉप स्कोरर कौन है?").values());
+        assertEquals(Map.of("TOP_SCORER", "A. Batter (32 batter runs)"),
+                service.verified(matchId, "Who's leading with the bat?").values());
+    }
+
+    @Test
+    void understandsParaphrasedMatchQuestionsAndBuildsSummaryFromStoredFacts() {
+        when(balls.findTopByMatchIdOrderBySequenceNumberDesc(matchId)).thenReturn(Optional.of(ball(2, 45, 118)));
+        var batter = mock(BallRepository.BatterRuns.class);
+        when(batter.getName()).thenReturn("A. Batter");
+        when(batter.getRuns()).thenReturn(32L);
+        when(balls.batterRuns(matchId, 7, 2, 118L)).thenReturn(java.util.List.of(batter));
+
+        assertEquals(Map.of("RUNS", "45"), service.verified(matchId, "How many runs so far?").values());
+        assertEquals(Map.of("RUN_RATE", "11.25"), service.verified(matchId, "What's the scoring pace?").values());
+        assertEquals(Map.of("TOP_SCORER", "A. Batter (32 batter runs)", "RUNS", "45", "WICKETS", "2",
+                        "OVERS", "4.0", "RUN_RATE", "11.25"),
+                service.verified(matchId, "Who is currently dominating?").values());
     }
 
     @ParameterizedTest

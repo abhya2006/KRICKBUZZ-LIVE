@@ -20,12 +20,18 @@ public class MatchFactsService {
             "^(?:(?:what|who) (?:is|are|was|were) |(?:what|who)'s |how many |show (?:me )?|tell me |give me )?(?:the )?");
     private static final Pattern QUESTION_END = Pattern.compile(
             "(?: (?:were scored|have been scored|were taken|were bowled|have been bowled|have fallen|fell|so far|right now))+$");
+    private static final Pattern FUTURE_QUESTION = Pattern.compile("\\b(tomorrow|next match|will score|will be|predict|prediction|what if)\\b");
+    private static final Pattern UNSUPPORTED_SCOPE = Pattern.compile("\\bcycle\\s+\\d+\\b|\\binnings\\s+(?![12]\\b)\\d+\\b|\\bindia's\\b");
+    private static final Pattern MATCH_SUMMARY = Pattern.compile(
+            "\\b(match update|match situation|current situation|how is (?:the )?match going|what is happening|what's happening|who is dominating|who's dominating|who dominates|dominating right now|match summary)\\b");
     private final BallRepository balls;
     public MatchFactsService(BallRepository balls) { this.balls = balls; }
 
     @Transactional(readOnly = true)
     public Facts verified(UUID matchId, String question) {
         String normalized = normalizeQuestion(question);
+        if (FUTURE_QUESTION.matcher(normalized).find()) return new Facts(null, null, Map.of());
+        if (UNSUPPORTED_SCOPE.matcher(normalized).find()) return new Facts(null, null, Map.of());
         var scope = INNINGS.matcher(normalized);
         Integer innings = null;
         if (scope.find()) {
@@ -39,20 +45,16 @@ public class MatchFactsService {
             normalized = scope.replaceFirst(" ").replaceAll("\\s+", " ").replaceFirst("^\\s*,", "").trim();
         }
         var fields = new LinkedHashSet<String>();
-        for (String part : normalized.split("\\s*(?:,\\s*(?:and\\s+)?|\\band\\b)\\s*", -1)) {
-            String topic = QUESTION_END.matcher(QUESTION_START.matcher(part).replaceFirst("")).replaceFirst("");
-            String field = switch (topic) {
-                case "top scorer", "highest scorer", "leading batter", "leading scorer",
-                     "who scored the most runs", "who has scored the most runs" -> "TOP_SCORER";
-                case "runs", "score", "current score", "total runs", "total score" -> "RUNS";
-                case "wickets", "wickets lost", "dismissals" -> "WICKETS";
-                case "overs", "overs bowled" -> "OVERS";
-                case "legal balls", "legal balls bowled", "balls bowled" -> "LEGAL_BALLS";
-                case "run rate", "run-rate", "runrate", "scoring rate", "rr" -> "RUN_RATE";
-                default -> null;
-            };
-            if (field == null) return new Facts(null, null, Map.of());
-            fields.add(field);
+        boolean summaryQuestion = MATCH_SUMMARY.matcher(normalized).find() || normalized.contains("dominant");
+        if (summaryQuestion) {
+            fields.addAll(java.util.List.of("TOP_SCORER", "RUNS", "WICKETS", "OVERS", "RUN_RATE"));
+        } else {
+            for (String part : normalized.split("\\s*(?:,\\s*(?:and\\s+)?|\\band\\b)\\s*", -1)) {
+                String topic = QUESTION_END.matcher(QUESTION_START.matcher(part).replaceFirst("")).replaceFirst("");
+                String field = fieldFor(topic);
+                if (field == null) return new Facts(null, null, Map.of());
+                fields.add(field);
+            }
         }
         var latest = balls.findTopByMatchIdOrderBySequenceNumberDesc(matchId).orElse(null);
         if (latest == null) return new Facts(0, 0, Map.of());
@@ -83,6 +85,18 @@ public class MatchFactsService {
 
     public record Facts(Integer cycle, Integer innings, Map<String, String> values) {}
 
+    private String fieldFor(String topic) {
+        if (topic.isBlank()) return null;
+        if (topic.matches(".*\\b(required run rate|required rate|chase rate)\\b.*")) return null;
+        if (topic.matches(".*\\b(run rate|run-rate|runrate|scoring rate|scoring pace|runs per over|rr)\\b.*")) return "RUN_RATE";
+        if (topic.matches(".*\\b(top scorer|highest scorer|leading scorer|leading batter|best batter|most runs|scored most|scoring most)\\b.*")
+                || topic.matches(".*\\b(highest|most|maximum|leading|top)\\b.*\\b(runs?|bat|batter|batsman|scorer)\\b.*")) return "TOP_SCORER";
+        if (topic.matches(".*\\b(wickets?|dismissals?|outs?)\\b.*")) return "WICKETS";
+        if (topic.matches(".*\\b(overs?|legal balls?)\\b.*")) return topic.contains("ball") ? "LEGAL_BALLS" : "OVERS";
+        if (topic.matches(".*\\b(runs?|score|scored)\\b.*")) return "RUNS";
+        return null;
+    }
+
     private String normalizeQuestion(String question) {
         String normalized = question.strip().toLowerCase(Locale.ROOT).replace('’', '\'')
                 .replaceAll("\\s+", " ").replaceFirst("[?.!]+$", "");
@@ -95,11 +109,12 @@ public class MatchFactsService {
                 .replace("टॉप स्कोरर", "top scorer").replace("टॉप स्कोर", "top scorer")
                 .replace("रन रेट", "run rate").replace("रनरेट", "run rate")
                 .replace("रन", "runs").replace("विकेट", "wickets").replace("ओवर", "overs")
+                .replace("कितने रन", "runs").replace("कितने विकेट", "wickets")
                 .replace("स्कोर", "score").replace("कितना", " ").replace("कितने", " ")
                 .replace("कितनी", " ").replace("क्या", " ").replace("कौन", " ")
                 .replace("है", " ").replace("हैं", " ").replace("गिरे", " ").replace("हुए", " ")
                 .replace("बनाए", " ").replace("बने", " ").replace("में", " ").replace("बताओ", " ").replace("बताइए", " ")
-                .replaceAll("\\b(please|mujhe|abhi|batao|btao|kaun|kisne|kitna|kitne|kitni|kya|hai|hain|hua|hue|gire|bane|banaye|me|mein|ka|ki|ke)\\b", " ")
+                .replaceAll("\\b(please|mujhe|abhi|batao|btao|kaun|kisne|kitna|kitne|kitni|kya|hai|hain|hua|hue|gire|bane|banaye|me|mein|ka|ki|ke|ne|chal|raha|rha|right|now|currently)\\b", " ")
                 .replaceAll("\\s+", " ").trim();
     }
 }
