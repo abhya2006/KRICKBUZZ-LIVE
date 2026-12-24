@@ -30,6 +30,11 @@ export function useDeliveryStream(matchId: string) {
           if (delivery.sequence !== cursor + 1) throw new Error('Sequence gap');
           cursor = delivery.sequence;
           delay = 1000;
+          if ((delivery.runs === 4 || delivery.runs === 6) &&
+              document.visibilityState === 'visible' && typeof navigator.vibrate === 'function') {
+            // Short pulse for four, two pulses for six. Browsers without haptics silently skip it.
+            navigator.vibrate(delivery.runs === 6 ? [80, 45, 150] : 70);
+          }
           setFeed((previous) => [delivery, ...previous].slice(0, 60));
         } catch {
           socket?.close();
