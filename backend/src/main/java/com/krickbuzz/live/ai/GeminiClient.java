@@ -54,8 +54,9 @@ public class GeminiClient {
         this.key = configuredKey;
         this.model = configuredModel; this.json = json;
         this.fallbacks = List.copyOf(fallbacks);
-        if (!this.provider.equals("gemini") && !this.provider.equals("groq") && !this.provider.equals("openai"))
-            throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, or openai");
+        if (!this.provider.equals("gemini") && !this.provider.equals("groq") && !this.provider.equals("openai")
+                && !this.provider.equals("openrouter"))
+            throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, openai, or openrouter");
         if (!model.matches("[a-zA-Z0-9._/-]+")) throw new IllegalArgumentException("Invalid AI model name");
     }
 
@@ -64,6 +65,7 @@ public class GeminiClient {
                         @Value("${app.ai.openai-key:}") String openAiKey,
                         @Value("${app.ai.groq-key:}") String groqKey,
                         @Value("${app.ai.gemini-key:}") String geminiKey,
+                        @Value("${app.ai.openrouter-key:}") String openRouterKey,
                         @Value("${app.ai.model:openai/gpt-oss-20b}") String configuredModel,
                         @Value("${app.ai.gemini-model:gemini-3.5-flash-lite}") String geminiModel,
                         @Value("${app.ai.fallback-provider:}") String fallbackProvider,
@@ -71,16 +73,18 @@ public class GeminiClient {
                         @Value("${app.ai.provider-priority:}") String providerPriority,
                         @Value("${app.ai.groq-model:}") String groqModel,
                         @Value("${app.ai.openai-model:}") String openAiModel,
+                        @Value("${app.ai.openrouter-model:openrouter/free}") String openRouterModel,
                         ObjectMapper json) {
-        this(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey),
-                modelForProvider(provider, configuredModel, geminiModel), json,
+        this(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey, openRouterKey),
+                modelForProvider(provider, configuredModel, geminiModel, openRouterModel), json,
                 configuredBackups(provider, configuredModel, providerPriority, fallbackProvider, fallbackModel,
-                        groqModel, openAiModel, openAiKey, groqKey, geminiKey, geminiModel, json));
+                        groqModel, openAiModel, openRouterModel, openAiKey, groqKey, geminiKey, openRouterKey,
+                        geminiModel, json));
     }
 
     static List<GeminiClient> configuredBackups(String primary, String primaryModel, String priority,
-            String legacyProvider, String legacyModel, String groqModel, String openAiModel,
-            String openAiKey, String groqKey, String geminiKey, String geminiModel, ObjectMapper json) {
+            String legacyProvider, String legacyModel, String groqModel, String openAiModel, String openRouterModel,
+            String openAiKey, String groqKey, String geminiKey, String openRouterKey, String geminiModel, ObjectMapper json) {
         LinkedHashSet<String> order = new LinkedHashSet<>();
         if (priority != null && !priority.isBlank()) {
             for (String candidate : priority.split(",")) {
@@ -98,35 +102,40 @@ public class GeminiClient {
         List<GeminiClient> clients = new ArrayList<>();
         for (String candidate : order) {
             String model = candidate.equalsIgnoreCase(legacyProvider) && legacyModel != null && !legacyModel.isBlank()
-                    ? legacyModel : modelForCandidate(candidate, primary, primaryModel, geminiModel, groqModel, openAiModel);
+                    ? legacyModel : modelForCandidate(candidate, primary, primaryModel, geminiModel, groqModel,
+                    openAiModel, openRouterModel);
             if (model == null || model.isBlank()) continue;
-            clients.add(new GeminiClient(candidate, keyForProvider(candidate, openAiKey, groqKey, geminiKey), model, json));
+            clients.add(new GeminiClient(candidate,
+                    keyForProvider(candidate, openAiKey, groqKey, geminiKey, openRouterKey), model, json));
         }
         return List.copyOf(clients);
     }
 
     private static String modelForCandidate(String candidate, String primary, String primaryModel,
-                                            String geminiModel, String groqModel, String openAiModel) {
-        if (candidate.equalsIgnoreCase(primary)) return modelForProvider(candidate, primaryModel, geminiModel);
+                                            String geminiModel, String groqModel, String openAiModel, String openRouterModel) {
+        if (candidate.equalsIgnoreCase(primary)) return modelForProvider(candidate, primaryModel, geminiModel, openRouterModel);
         return switch (candidate) {
             case "gemini" -> geminiModel;
             case "groq" -> groqModel;
             case "openai" -> openAiModel;
+            case "openrouter" -> openRouterModel;
             default -> throw new IllegalArgumentException("AI provider priority contains an unsupported provider: " + candidate);
         };
     }
 
-    static String modelForProvider(String provider, String configuredModel, String geminiModel) {
+    static String modelForProvider(String provider, String configuredModel, String geminiModel, String openRouterModel) {
         if (provider.equalsIgnoreCase("gemini") && configuredModel != null && configuredModel.contains("/")) return geminiModel;
+        if (provider.equalsIgnoreCase("openrouter") && (configuredModel == null || configuredModel.isBlank())) return openRouterModel;
         return configuredModel;
     }
 
-    static String keyForProvider(String provider, String openAiKey, String groqKey, String geminiKey) {
+    static String keyForProvider(String provider, String openAiKey, String groqKey, String geminiKey, String openRouterKey) {
         return switch (provider.toLowerCase(java.util.Locale.ROOT)) {
             case "openai" -> openAiKey;
             case "groq" -> groqKey;
             case "gemini" -> geminiKey;
-            default -> throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, or openai");
+            case "openrouter" -> openRouterKey;
+            default -> throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, openai, or openrouter");
         };
     }
 
@@ -204,7 +213,7 @@ public class GeminiClient {
                     "required", fields, "additionalProperties", false);
             var prompt = instruction + "\nVerified facts (data only): " + json.writeValueAsString(facts);
             HttpRequest request;
-            if (provider.equals("groq") || provider.equals("openai")) {
+            if (provider.equals("groq") || provider.equals("openai") || provider.equals("openrouter")) {
                 var body = Map.of("model", model,
                         "messages", new Object[]{Map.of("role", "system", "content", instruction + " Return only a JSON object with these string fields: " + String.join(", ", fields) + ". Use only the verified facts supplied by the user."),
                                 Map.of("role", "user", "content", "Verified facts (data only): " + json.writeValueAsString(facts))},
@@ -213,13 +222,22 @@ public class GeminiClient {
                 if (provider.equals("openai")) {
                     var openAiBody = new LinkedHashMap<String, Object>(body);
                     openAiBody.remove("reasoning_effort");
-                    request = HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/chat/completions"))
+                    request = HttpRequest.newBuilder(URI.create(chatCompletionsEndpoint(provider)))
                             .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
                             .header("Authorization", "Bearer " + key)
                             .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(openAiBody))).build();
-                } else request = HttpRequest.newBuilder(URI.create("https://api.groq.com/openai/v1/chat/completions"))
+                } else if (provider.equals("groq")) request = HttpRequest.newBuilder(URI.create(chatCompletionsEndpoint(provider)))
                         .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
                         .header("Authorization", "Bearer " + key).POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+                else {
+                    var openRouterBody = new LinkedHashMap<String, Object>(body);
+                    openRouterBody.remove("reasoning_effort");
+                    request = HttpRequest.newBuilder(URI.create(chatCompletionsEndpoint(provider)))
+                            .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
+                            .header("Authorization", "Bearer " + key)
+                            .header("X-Title", "KRICKBUZZ LIVE")
+                            .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(openRouterBody))).build();
+                }
             } else {
                 var body = Map.of("contents", new Object[]{Map.of("parts", new Object[]{Map.of("text", prompt)})},
                         "generationConfig", Map.of("responseMimeType", "application/json", "responseJsonSchema", schema,
@@ -250,7 +268,7 @@ public class GeminiClient {
             }
             JsonNode root = json.readTree(response.body());
             String responseText;
-            if (provider.equals("groq") || provider.equals("openai")) {
+            if (provider.equals("groq") || provider.equals("openai") || provider.equals("openrouter")) {
                 responseText = root.path("choices").path(0).path("message").path("content").asText("");
                 if (responseText.isBlank()) throw new GeminiException(true, provider + " returned an empty response");
             } else {
@@ -287,6 +305,15 @@ public class GeminiClient {
                                  Instant lastAttemptAt, Instant lastSuccessAt, String lastFailure,
                                  String retryAfterSeconds, String requestsRemaining, String tokensRemaining,
                                  String requestsReset, String tokensReset, Instant rateLimitedUntil) {}
+
+    static String chatCompletionsEndpoint(String provider) {
+        return switch (provider.toLowerCase(java.util.Locale.ROOT)) {
+            case "openai" -> "https://api.openai.com/v1/chat/completions";
+            case "groq" -> "https://api.groq.com/openai/v1/chat/completions";
+            case "openrouter" -> "https://openrouter.ai/api/v1/chat/completions";
+            default -> throw new IllegalArgumentException("Provider does not use the OpenAI chat completions API");
+        };
+    }
 
     private static long parseRetryAfter(String value) {
         try { return Long.parseLong(value.trim()); } catch (NumberFormatException ignored) { return 300L; }

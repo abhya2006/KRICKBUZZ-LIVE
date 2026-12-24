@@ -94,15 +94,17 @@ app:
   broadcast:
     youtube-video-id: ${LIVE_YOUTUBE_VIDEO_ID:}
   ai:
-    provider: ${AI_PROVIDER:groq}
+    provider: ${AI_PROVIDER:openrouter}
     openai-key: ${OPENAI_API_KEY:}
     groq-key: ${GROQ_API_KEY:}
     gemini-key: ${GEMINI_API_KEY:}
-    model: ${AI_MODEL:${OPENAI_MODEL:${GROQ_MODEL:openai/gpt-oss-20b}}}
+    openrouter-key: ${OPENROUTER_API_KEY:}
+    model: ${AI_MODEL:openrouter/free}
     gemini-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
-    provider-priority: ${AI_PROVIDER_PRIORITY:}
+    provider-priority: ${AI_PROVIDER_PRIORITY:openrouter,groq,gemini,openai}
     groq-model: ${AI_GROQ_MODEL:}
     openai-model: ${AI_OPENAI_MODEL:}
+    openrouter-model: ${AI_OPENROUTER_MODEL:openrouter/free}
     fallback-provider: ${AI_FALLBACK_PROVIDER:}
     fallback-model: ${AI_FALLBACK_MODEL:}
     # Keep generated commentary near-live. The worker is asynchronous and batches

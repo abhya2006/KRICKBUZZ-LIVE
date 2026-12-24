@@ -24,16 +24,19 @@ class AIProviderConfigTest {
 
     @Test
     void selectsOnlyTheKeyForTheChosenProvider() {
-        assertEquals("gemini-secret", GeminiClient.keyForProvider("gemini", "openai-secret", "groq-secret", "gemini-secret"));
-        assertEquals("groq-secret", GeminiClient.keyForProvider("groq", "openai-secret", "groq-secret", "gemini-secret"));
-        assertEquals("openai-secret", GeminiClient.keyForProvider("openai", "openai-secret", "groq-secret", "gemini-secret"));
+        assertEquals("gemini-secret", GeminiClient.keyForProvider("gemini", "openai-secret", "groq-secret", "gemini-secret", "openrouter-secret"));
+        assertEquals("groq-secret", GeminiClient.keyForProvider("groq", "openai-secret", "groq-secret", "gemini-secret", "openrouter-secret"));
+        assertEquals("openai-secret", GeminiClient.keyForProvider("openai", "openai-secret", "groq-secret", "gemini-secret", "openrouter-secret"));
+        assertEquals("openrouter-secret", GeminiClient.keyForProvider("openrouter", "openai-secret", "groq-secret", "gemini-secret", "openrouter-secret"));
     }
 
     @Test
     void doesNotUseGroqModelIdForGemini() {
-        assertEquals("gemini-3.5-flash-lite", GeminiClient.modelForProvider("gemini", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"));
-        assertEquals("custom-gemini-model", GeminiClient.modelForProvider("gemini", "custom-gemini-model", "gemini-3.5-flash-lite"));
-        assertEquals("openai/gpt-oss-20b", GeminiClient.modelForProvider("groq", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"));
+        assertEquals("gemini-3.5-flash-lite", GeminiClient.modelForProvider("gemini", "openai/gpt-oss-20b", "gemini-3.5-flash-lite", "openrouter/free"));
+        assertEquals("custom-gemini-model", GeminiClient.modelForProvider("gemini", "custom-gemini-model", "gemini-3.5-flash-lite", "openrouter/free"));
+        assertEquals("openai/gpt-oss-20b", GeminiClient.modelForProvider("groq", "openai/gpt-oss-20b", "gemini-3.5-flash-lite", "openrouter/free"));
+        assertEquals("openrouter/free", GeminiClient.modelForProvider("openrouter", "", "gemini-3.5-flash-lite", "openrouter/free"));
+        assertEquals("openrouter/custom-model", GeminiClient.modelForProvider("openrouter", "openrouter/custom-model", "gemini-3.5-flash-lite", "openrouter/free"));
     }
 
     @Test
@@ -87,22 +90,23 @@ class AIProviderConfigTest {
 
     @Test
     void configuredProviderPriorityBuildsOrderedBackups() {
-        var backups = GeminiClient.configuredBackups("groq", "primary-model", "groq, openai, gemini",
-                "", "", "", "openai-backup-model", "openai-key", "groq-key", "gemini-key",
-                "gemini-backup-model", new ObjectMapper());
+        var backups = GeminiClient.configuredBackups("groq", "primary-model", "groq, openai, gemini,openrouter",
+                "", "", "", "openai-backup-model", "openrouter-backup-model",
+                "openai-key", "groq-key", "gemini-key", "openrouter-key", "gemini-backup-model", new ObjectMapper());
 
-        assertEquals(List.of("openai", "gemini"), backups.stream().map(GeminiClient::status)
+        assertEquals(List.of("openai", "gemini", "openrouter"), backups.stream().map(GeminiClient::status)
                 .map(GeminiClient.ProviderStatus::provider).toList());
         assertEquals("openai-backup-model", backups.getFirst().status().model());
         assertEquals("gemini-backup-model", backups.get(1).status().model());
+        assertEquals("openrouter-backup-model", backups.get(2).status().model());
         assertTrue(backups.stream().noneMatch(client -> client.status().toString().contains("-key")));
     }
 
     @Test
     void skipsPriorityProvidersWithoutAModel() {
-        var backups = GeminiClient.configuredBackups("groq", "primary-model", "groq,openai,gemini",
-                "", "", "", "", "openai-key", "groq-key", "gemini-key",
-                "gemini-backup-model", new ObjectMapper());
+        var backups = GeminiClient.configuredBackups("groq", "primary-model", "groq,openai,gemini,openrouter",
+                "", "", "", "", "", "openai-key", "groq-key",
+                "gemini-key", "openrouter-key", "gemini-backup-model", new ObjectMapper());
 
         assertEquals(List.of("gemini"), backups.stream().map(GeminiClient::status)
                 .map(GeminiClient.ProviderStatus::provider).toList());
@@ -150,5 +154,17 @@ class AIProviderConfigTest {
         String rendered = statuses.toString();
         assertTrue(!rendered.contains("groq-secret") && !rendered.contains("gemini-secret")
                 && !rendered.contains("openai-secret"));
+    }
+
+    @Test
+    void openRouterCanBePrimaryAndIsReportedWithoutItsKey() {
+        var client = new GeminiClient("openrouter", "router-private-key", "openrouter/free", new ObjectMapper());
+        var status = client.status();
+
+        assertEquals("openrouter", status.provider());
+        assertEquals("openrouter/free", status.model());
+        assertTrue(status.configured());
+        assertTrue(!status.toString().contains("router-private-key"));
+        assertEquals("https://openrouter.ai/api/v1/chat/completions", GeminiClient.chatCompletionsEndpoint("openrouter"));
     }
 }

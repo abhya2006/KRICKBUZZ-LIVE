@@ -12,7 +12,7 @@ flowchart LR
   API[Spring Boot API on Render]
   DB[(Render PostgreSQL)]
   Redis[(Render Key Value / Redis Pub/Sub)]
-  AI[Configured AI provider · Groq/Gemini/OpenAI]
+  AI[Configured AI provider · OpenRouter/Groq/Gemini/OpenAI]
 
   Fan -->|HTTPS: score, accounts, chat, predictions, Q&A| Web
   Operator -->|HTTPS + bearer JWT| Web

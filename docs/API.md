@@ -2,7 +2,7 @@
 
 The backend listens on port 8080 by default. The production Compose frontend proxies `/api` and `/ws` to it. Match identifiers accept `demo` or a match UUID.
 
-AI provider configuration: `AI_PROVIDER` selects the primary. `AI_PROVIDER_PRIORITY=groq,gemini,openai` adds ordered backup candidates after the primary. Each candidate needs its own server-side key and model configuration. Status endpoints expose no key material.
+AI provider configuration: `AI_PROVIDER` selects the primary. The default is OpenRouter's `openrouter/free` router. `AI_PROVIDER_PRIORITY=openrouter,groq,gemini,openai` sets ordered failover. Configure `OPENROUTER_API_KEY` and optional `AI_OPENROUTER_MODEL` only on the backend. Each candidate needs its own server-side key and model configuration. Status endpoints expose no key material.
 
 | Method | Path | Response |
 | --- | --- | --- |

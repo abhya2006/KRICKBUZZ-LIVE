@@ -39,11 +39,15 @@ services:
       - key: CORS_ALLOWED_ORIGINS
         value: http://localhost:5173,https://krickbuzz-live.vercel.app
       - key: AI_PROVIDER
-        value: gemini
+        value: openrouter
       - key: AI_MODEL
-        value: gemini-3.5-flash-lite
+        value: openrouter/free
       - key: AI_PROVIDER_PRIORITY
-        value: gemini,groq,openai
+        value: openrouter,groq,gemini,openai
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: AI_OPENROUTER_MODEL
+        value: openrouter/free
       - key: AI_GROQ_MODEL
         value: openai/gpt-oss-20b
       - key: GROQ_API_KEY

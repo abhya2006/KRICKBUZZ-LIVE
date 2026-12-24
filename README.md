@@ -1,6 +1,6 @@
 # KRICKBUZZ LIVE
 
-A cricket dashboard with a PostgreSQL-backed demo simulator, live delivery replay, prediction settlement and configurable Groq/Gemini/OpenAI AI.
+A cricket dashboard with a PostgreSQL-backed demo simulator, live delivery replay, prediction settlement and configurable OpenRouter/Groq/Gemini/OpenAI AI.
 
 ## Current status
 
@@ -19,7 +19,7 @@ The [Render deployment](https://krickbuzz-api.onrender.com) is the submission or
 | 50 live WebSocket clients | All clients received the same next sequence. First-client-to-p95 fanout spread measured **665 ms** in the latest recorded run. This is fanout spread, not a commit-to-first-client latency guarantee. |
 | Reconnect replay | Two balls missed during a disconnect were delivered in increasing sequence order after reconnect. |
 | Chat WebSocket read | `/ws/chat?matchId=demo` connected and returned a snapshot. An authenticated message write was not part of the read-only check. |
-| AI provider | Groq was configured but reported rate limiting. Ask the Match returned verified database facts with a message that AI wording was unavailable. |
+| AI provider | The prior live deployment reported Groq rate limiting. OpenRouter support is now implemented in source; it is not live until its server-side API key is configured and deployed. |
 | Authenticated flows | Fan login and authenticated prediction/chat writes were skipped because this check used no test fan credentials. |
 
 These are point-in-time results, not an uptime or sustained-load guarantee. Rerun `npm run test:live` for current results. Its default mode is read-only.
@@ -47,9 +47,9 @@ Install Java 21+, Node.js 22 and PostgreSQL 16. Docker Compose can start the loc
 docker compose up -d
 cd backend
 Copy-Item .env.example .env
-$env:AI_PROVIDER = "gemini"
-$env:AI_MODEL = "gemini-3.5-flash-lite"
-$env:GEMINI_API_KEY = "your-gemini-api-key"
+$env:AI_PROVIDER = "openrouter"
+$env:AI_MODEL = "openrouter/free"
+$env:OPENROUTER_API_KEY = "your-openrouter-api-key"
 $env:ADMIN_EMAIL = "your-admin-email@example.com"
 $env:ADMIN_PASSWORD = "a-private-password-at-least-12-characters"
 .\mvnw.cmd spring-boot:run
@@ -65,9 +65,9 @@ npm run dev
 
 Open [Match Centre](http://localhost:5173/matches/demo). The backend is at [localhost:8080](http://localhost:8080/api/health). Flyway applies migrations at startup. The simulator generates a delivery approximately every 2.5 seconds.
 
-Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. Gemini is the primary provider in the default setup: set `AI_PROVIDER=gemini`, `AI_MODEL=gemini-3.5-flash-lite`, and the server-only `GEMINI_API_KEY`. To enable ordered failover, set `AI_PROVIDER_PRIORITY=gemini,groq,openai`; the primary is tried first, then configured providers in that order. Gemini uses `GEMINI_API_KEY` and `GEMINI_MODEL`; Groq uses `GROQ_API_KEY` and `AI_GROQ_MODEL` when it is a backup; OpenAI uses `OPENAI_API_KEY` and `AI_OPENAI_MODEL` when it is a backup. Providers with no key or model are skipped. The existing `AI_FALLBACK_PROVIDER` / `AI_FALLBACK_MODEL` settings remain supported when no priority list is configured. For OpenAI, create a key at [OpenAI API keys](https://platform.openai.com/api-keys) and enable API billing; ChatGPT subscriptions and API billing are separate. Check current token prices at [OpenAI API pricing](https://platform.openai.com/pricing/). Keep every key secret. Providers can return HTTP 429. On 429 or another provider failure, configured providers are tried in order; if none succeeds, Ask the Match returns verified database facts and commentary jobs persist clearly labeled score-based lines from actual delivery data. Those lines are not AI generated. If AI moderation is unavailable, a high-confidence local safety fallback blocks clear abuse while keeping ordinary chat available; it is not a substitute for AI moderation.
+Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. OpenRouter is the configured default: set `AI_PROVIDER=openrouter`, `AI_MODEL=openrouter/free`, and the server-only `OPENROUTER_API_KEY`. `openrouter/free` routes to a currently available free model; model availability and limits can change, and free models can be rate-limited. To enable ordered failover, set `AI_PROVIDER_PRIORITY=openrouter,groq,gemini,openai`; the primary is tried first, then configured providers in that order. OpenRouter uses `OPENROUTER_API_KEY` and `AI_OPENROUTER_MODEL`; Gemini uses `GEMINI_API_KEY` and `GEMINI_MODEL`; Groq uses `GROQ_API_KEY` and `AI_GROQ_MODEL`; OpenAI uses `OPENAI_API_KEY` and `AI_OPENAI_MODEL`. Providers with no key or model are skipped. The existing `AI_FALLBACK_PROVIDER` / `AI_FALLBACK_MODEL` settings remain supported when no priority list is configured. Create an OpenRouter key in [OpenRouter settings](https://openrouter.ai/settings/keys); do not put it in frontend variables or source control. For OpenAI, create a key at [OpenAI API keys](https://platform.openai.com/api-keys) and enable API billing; ChatGPT subscriptions and API billing are separate. Keep every key secret. Providers can return HTTP 429. On 429 or another provider failure, configured providers are tried in order; if none succeeds, Ask the Match returns verified database facts and commentary jobs persist clearly labeled score-based lines from actual delivery data. Those lines are not AI generated. If AI moderation is unavailable, a high-confidence local safety fallback blocks clear abuse while keeping ordinary chat available; it is not a substitute for AI moderation.
 
-The Render Blueprint sets Gemini as the primary provider and `gemini,groq,openai` as the provider priority. Add `GEMINI_API_KEY` in Render's secret environment; set valid Groq/OpenAI keys only if you want those backups, and set `AI_OPENAI_MODEL` when OpenAI is part of the backup order. A backup handles requests when earlier providers lack keys, are rate limited, time out or return invalid responses. At the 2.5-second simulation interval, a full day produces about 34,560 balls. Size provider quotas for batches of 10 deliveries plus Ask, moderation and innings summaries.
+The Render Blueprint sets OpenRouter as primary and `openrouter,groq,gemini,openai` as the provider priority. Add `OPENROUTER_API_KEY` in Render's secret environment; set valid backup keys and model IDs only for providers you intend to use. A backup handles requests when earlier providers lack keys, are rate limited, time out or return invalid responses. At the 2.5-second simulation interval, a full day produces about 34,560 balls. Size provider quotas for batches of 10 deliveries plus Ask, moderation and innings summaries.
 
 The ADMIN match-control page can configure both teams' batting/bowling orders, pause the always-live demo generator and record manual deliveries (batter runs, extras and wickets). Manual deliveries use the same PostgreSQL transaction, sequence assignment, score calculation and WebSocket notification as generated deliveries. Pause automatic scoring before operating a manually scored match.
 
