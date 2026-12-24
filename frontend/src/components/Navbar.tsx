@@ -28,15 +28,15 @@ export function Navbar() {
       {user ? <>
         {user.role === 'ADMIN' && <NavLink to="/admin" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-flood-gold hover:bg-white/5 sm:inline">Admin</NavLink>}
         <span className="hidden max-w-28 truncate text-xs text-slate-300 sm:block">{user.name}</span>
-        <button type="button" onClick={() => { signOut(); navigate('/'); }} className="btn-ghost !px-3 !py-2 text-xs">Log out</button>
+        <button type="button" onClick={() => { signOut(); navigate('/'); }} className="btn-ghost hidden !px-3 !py-2 text-xs sm:inline-flex">Log out</button>
       </> : <>
-        <NavLink to="/login" className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/5 hover:text-white">Log in</NavLink>
-        <NavLink to="/signup" className="btn-primary !px-3 !py-2 text-xs">Create account</NavLink>
+        <NavLink to="/login" className="hidden rounded-lg px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/5 hover:text-white sm:inline-flex">Log in</NavLink>
+        <NavLink to="/signup" className="btn-primary hidden !px-3 !py-2 text-xs sm:inline-flex">Create account</NavLink>
       </>}
       <button type="button" onClick={toggle} className="theme-toggle" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
         {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
       </button>
-      <button type="button" className="grid h-10 w-10 place-items-center rounded-xl border border-white/10 text-white md:hidden"
+      <button type="button" className="grid h-11 w-11 place-items-center rounded-xl border border-white/10 text-white md:hidden"
         onClick={() => setOpen(!open)} aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open}>
         {open ? <X size={20} /> : <Menu size={20} />}
       </button>

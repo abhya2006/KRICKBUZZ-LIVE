@@ -33,7 +33,7 @@ export function Logo({ compact = false, className = '' }: LogoProps) {
       </span>
 
       {!compact && (
-        <span className="flex flex-col leading-none">
+        <span className="flex flex-col leading-none max-[360px]:hidden">
           <span className="font-display text-[22px] font-extrabold uppercase tracking-wide text-white">
             Krick<span className="text-pitch-400">buzz</span>
           </span>

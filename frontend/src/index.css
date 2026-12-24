@@ -210,6 +210,21 @@
   .match-impact { animation: none !important; opacity: .15 !important; }
 }
 
+/* Keep nested live data scrollable without making the whole page wider. */
+@media (max-width: 640px) {
+  html, body { max-width: 100%; overflow-x: clip; }
+  #root { min-width: 0; overflow-x: clip; }
+  .surface { border-radius: 1.1rem; }
+  .broadcast-top { align-items: flex-start; gap: .65rem; }
+  .broadcast-connection { font-size: .65rem; }
+  .theme-toggle { width: 2.75rem; height: 2.75rem; }
+  .score-line { align-items: center; }
+  .score-stat { min-height: 2.8rem; }
+  .recent-strip { align-items: flex-start; }
+  .home-feature { padding: 1.25rem; border-radius: 1.2rem; }
+  .home-match-card { min-width: 0; border-radius: 1.1rem; }
+}
+
 /* Broadcast scoreboard */
 .broadcast-hero {
   position: relative;

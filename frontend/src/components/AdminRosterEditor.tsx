@@ -46,8 +46,8 @@ export function AdminRosterEditor() {
     finally { setBusy(false); }
   };
 
-  return <details className="surface mt-5 p-5 sm:p-8">
-    <summary className="flex cursor-pointer list-none items-center gap-2 font-display text-2xl font-bold uppercase text-white"><Users size={20} className="text-pitch-400" /> Team and player setup</summary>
+  return <details className="surface mt-5 min-w-0 p-4 sm:p-8">
+    <summary className="flex cursor-pointer list-none items-center gap-2 font-display text-xl font-bold uppercase text-white sm:text-2xl"><Users size={20} className="shrink-0 text-pitch-400" /> Team and player setup</summary>
     <p className="mt-3 text-sm text-slate-400">Add the real batting order and five bowlers for each side. One name per line; bowling order must be players from that team.</p>
     {!roster && !error && <p role="status" className="mt-3 text-sm text-slate-400">Loading team setup…</p>}
     {roster && <form onSubmit={save} className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -63,7 +63,7 @@ export function AdminRosterEditor() {
       <label className="field-label">Away side bowling order (5)
         <textarea className="input mt-2 min-h-32 resize-y" value={awayBowling} onChange={event => setAwayBowling(event.target.value)} required />
       </label>
-      <button className="btn-primary lg:col-span-2" type="submit" disabled={busy}><Save size={16} />{busy ? 'Saving teams…' : 'Save team setup'}</button>
+      <button className="btn-primary min-h-11 w-full lg:col-span-2" type="submit" disabled={busy}><Save size={16} />{busy ? 'Saving teams…' : 'Save team setup'}</button>
     </form>}
     {notice && <p role="status" className="mt-3 text-sm text-pitch-200">{notice}</p>}
     {error && <p role="alert" className="mt-3 text-sm text-amber-300">{error}</p>}

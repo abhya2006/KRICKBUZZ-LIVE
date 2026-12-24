@@ -80,7 +80,7 @@ export function AdminPanel() {
     <div className="surface mt-7 p-5 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-5">
         <div><h2 className="font-display text-2xl font-bold uppercase text-white">Demo match · live engine</h2><p className="mt-1 text-sm text-slate-400">Automatic simulator also runs on its server schedule.</p></div>
-        <button className="btn-primary" type="button" onClick={() => void simulate()} disabled={busy || automatic !== true}><Play size={17} fill="currentColor" />{busy ? 'Recording…' : 'Simulate demo ball'}</button>
+        <button className="btn-primary min-h-11 w-full sm:w-auto" type="button" onClick={() => void simulate()} disabled={busy || automatic !== true}><Play size={17} fill="currentColor" />{busy ? 'Recording…' : 'Simulate demo ball'}</button>
       </div>
       {notice && <p role="status" className="mt-5 flex items-center gap-2 text-sm text-pitch-200"><Activity size={16} />{notice}</p>}
       {error && <p role="alert" className="mt-5 text-sm text-red-300">{error}</p>}
@@ -99,13 +99,13 @@ export function AdminPanel() {
           <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Radio size={20} className="text-pitch-400" /> Scoring mode</h2>
           <p className="mt-1 text-sm text-slate-400">Pause the demo generator before entering a real match ball. This setting is stored in PostgreSQL and shared by backend instances.</p>
         </div>
-        <button className="btn-ghost" type="button" disabled={controlBusy || automatic === null}
+        <button className="btn-ghost min-h-11 w-full sm:w-auto" type="button" disabled={controlBusy || automatic === null}
           onClick={() => void setAutomaticMode(!automatic)}>
           {automatic ? <><Pause size={16} /> Pause auto scoring</> : <><Play size={16} /> Resume demo simulation</>}
         </button>
       </div>
       <p className="mt-3 text-sm" role="status">{automatic === null ? 'Loading simulator state…' : automatic ? 'Demo simulation is active.' : 'Manual scoring mode is active.'}</p>
-      <form className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" onSubmit={recordManual}>
+      <form className="mt-5 grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3" onSubmit={recordManual}>
         <label className="field-label">Batter runs
           <select className="input mt-2" value={runs} onChange={event => setRuns(event.target.value)}>
             {[0, 1, 2, 3, 4, 6].map(value => <option key={value} value={value}>{value}</option>)}
@@ -130,7 +130,7 @@ export function AdminPanel() {
         <label className="field-label">Dismissed batter (optional)
           <input className="input mt-2" value={dismissedPlayer} onChange={event => setDismissedPlayer(event.target.value)} maxLength={100} placeholder="Defaults to striker" disabled={!dismissalType} />
         </label>
-        <div className="flex items-end"><button className="btn-primary w-full" type="submit" disabled={manualBusy || automatic !== false || (extraType === 'WIDE' && Number(runs) !== 0)}><Save size={16} />{manualBusy ? 'Saving ball…' : 'Record ball'}</button></div>
+        <div className="flex items-end sm:col-span-2 xl:col-span-3"><button className="btn-primary min-h-11 w-full sm:w-auto" type="submit" disabled={manualBusy || automatic !== false || (extraType === 'WIDE' && Number(runs) !== 0)}><Save size={16} />{manualBusy ? 'Saving ball…' : 'Record ball'}</button></div>
       </form>
       <p className="mt-3 text-xs text-slate-500">Pause automatic simulation to enable this form. Sequence, over, score, rate, batter/bowler and fan broadcast are calculated by the server. Wide and no-ball do not advance the legal-ball count.</p>
       {manualNotice && <p className="mt-3 text-sm text-pitch-200" role="status">{manualNotice}</p>}

@@ -28,7 +28,7 @@ export function MatchScorecard({ match, sequence }: { match: CricketMatch; seque
   const innings = card?.innings.find(item => item.number === selected) ?? card?.innings.at(-1);
   const team = (number: number) => number === 1 ? match.homeTeam : match.awayTeam;
   const extraTotal = innings ? Object.values(innings.extras).reduce((a, b) => a + b, 0) : 0;
-  return <section className="surface p-5 sm:p-7" aria-label="Match scorecard">
+  return <section className="surface min-w-0 overflow-hidden p-4 sm:p-7" aria-label="Match scorecard">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="panel-kicker">MATCH STATISTICS</p><h2 className="font-display mt-1 flex items-center gap-2 text-3xl font-bold uppercase text-white"><ClipboardList size={21} className="text-pitch-400" /> Scorecard</h2></div>
       {card && card.cycle > 0 && <span className="text-xs text-slate-400">Cycle {card.cycle} · Updated through #{card.sequence}</span>}
@@ -65,7 +65,7 @@ export function MatchScorecard({ match, sequence }: { match: CricketMatch; seque
       {innings.target !== null && <p className="mt-3 text-sm text-slate-300">Target {innings.target} · {Math.max(0, innings.target - innings.runs)} runs needed</p>}
       <InningsCharts innings={innings} />
       <h3 className="mt-6 font-bold text-white">Batting</h3>
-      <div className="mt-2 overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm text-slate-300">
+      <div className="mt-2 overflow-x-auto overscroll-x-contain rounded-lg"><table className="min-w-[34rem] w-full whitespace-nowrap text-left text-sm text-slate-300">
         <thead className="text-xs text-slate-400"><tr><th className="py-2">Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
         <tbody>{innings.batters.map(b => <tr key={b.name} className="border-t border-white/10">
           <td className="py-2 pr-4"><span className="font-semibold text-white">{b.name}</span><small className="ml-2 text-slate-400">{b.dismissal ?? 'Not out'}</small></td>
@@ -74,7 +74,7 @@ export function MatchScorecard({ match, sequence }: { match: CricketMatch; seque
       </table></div>
       <p className="mt-3 text-sm text-slate-400">Extras {extraTotal} · {Object.entries(innings.extras).filter(([, n]) => n > 0).map(([type, n]) => `${type.replace('_', ' ')} ${n}`).join(' · ') || 'None'}</p>
       <h3 className="mt-6 font-bold text-white">Bowling</h3>
-      <div className="mt-2 overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm text-slate-300">
+      <div className="mt-2 overflow-x-auto overscroll-x-contain rounded-lg"><table className="min-w-[28rem] w-full whitespace-nowrap text-left text-sm text-slate-300">
         <thead className="text-xs text-slate-400"><tr><th className="py-2">Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr></thead>
         <tbody>{innings.bowlers.map(b => <tr key={b.name} className="border-t border-white/10"><td className="py-2 pr-4 font-semibold text-white">{b.name}</td>
           <td>{b.overs}</td><td>{b.runs}</td><td>{b.wickets}</td><td>{b.legalBalls ? b.economy.toFixed(2) : '—'}</td></tr>)}</tbody>

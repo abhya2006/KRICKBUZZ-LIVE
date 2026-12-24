@@ -73,7 +73,7 @@ export function PredictionPanel({ matchId, windowKey }: { matchId: string; windo
   };
 
   return <section className="mt-6 space-y-4" aria-label="Predictions and leaderboard">
-    <div className="surface p-5 sm:p-8">
+    <div className="surface min-w-0 p-4 sm:p-8">
       <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Target size={20} className="text-pitch-400" /> Over predictions</h2>
       {error && <p role="alert" className="mt-3 text-sm text-amber-300">{error}</p>}
       {windowError ? <p role="alert" className="mt-4 text-amber-300">Prediction window is temporarily unavailable.</p>
@@ -97,14 +97,14 @@ export function PredictionPanel({ matchId, windowKey }: { matchId: string; windo
         {message && <p role="status" className="mt-3 text-sm text-pitch-200">{message}</p>}
       </>}
     </div>
-    <div className="surface p-5 sm:p-8">
+    <div className="surface min-w-0 p-4 sm:p-8">
       <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Trophy size={20} className="text-flood-gold" /> Leaderboard</h2>
       {leaderboardError ? <div className="mt-4 flex flex-wrap items-center gap-3">
         <p role="alert" className="text-sm text-amber-300">Leaderboard is temporarily unavailable.</p>
         <button type="button" className="btn-ghost" onClick={() => setLeaderboardRefresh(value => value + 1)}>Retry leaderboard</button>
       </div> : !leaders ? <p role="status" className="mt-4 text-slate-400">Loading leaderboard…</p> : leaders.length === 0
         ? <p className="mt-4 text-sm text-slate-400">No predictions have been recorded for this match.</p>
-        : <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm text-slate-300">
+        : <div className="mt-4 overflow-x-auto overscroll-x-contain"><table className="min-w-[28rem] w-full text-left text-sm text-slate-300">
           <thead className="text-xs uppercase text-slate-400"><tr><th className="py-2">Rank</th><th>Fan</th><th>Points</th><th>Correct</th></tr></thead>
           <tbody>{leaders.map(entry => <tr key={entry.userId} className="border-t border-white/5"><td className="py-3">#{entry.rank}</td><td>{entry.name}</td><td className="font-bold text-pitch-300">{entry.points}</td><td>{entry.correctPredictions}</td></tr>)}</tbody>
         </table></div>}

@@ -87,8 +87,8 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
     <WinProbability key={match.id} matchId={match.id} />
     <MatchScorecard match={match} sequence={latest?.sequence} />
       <InningsSummaryPanel matchId={match.id} />
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-      <section className="surface p-5 sm:p-7" aria-label="Ball-by-ball commentary">
+    <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <section className="surface min-w-0 p-4 sm:p-7" aria-label="Ball-by-ball commentary">
         <div className="flex items-center justify-between gap-3">
           <div><p className="panel-kicker">MATCH JOURNAL</p><h2 className="font-display mt-1 text-3xl font-bold uppercase text-white">Ball-by-ball</h2></div>
           <Activity className="text-pitch-400" size={23} />
@@ -110,7 +110,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
             </li>)}
           </ol>}
       </section>
-      <aside className="space-y-5">
+      <aside className="min-w-0 space-y-5">
         <ChatPanel matchId={match.id} />
         <AskMatchPanel matchId={match.id} />
         <PredictionPanel matchId={match.id} windowKey={latest

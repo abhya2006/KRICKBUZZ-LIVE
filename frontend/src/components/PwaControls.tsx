@@ -57,7 +57,7 @@ export function PwaControls() {
     </span>}
     {!installed && (installPrompt || appleMobile) && <div className="relative">
       <button type="button" onClick={() => void install()} aria-expanded={showHelp} aria-haspopup={appleMobile && !installPrompt ? 'dialog' : undefined}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-pitch-400/30 bg-pitch-400/10 px-2.5 text-xs font-semibold text-pitch-200 transition hover:bg-pitch-400/20 sm:px-3"
+        className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-pitch-400/30 bg-pitch-400/10 px-2.5 text-xs font-semibold text-pitch-200 transition hover:bg-pitch-400/20 sm:px-3"
         title="Install KRICKBUZZ LIVE">
         <Download size={15} /><span className="hidden sm:inline">Install</span>
       </button>

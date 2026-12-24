@@ -60,7 +60,7 @@ export function ChatPanel({ matchId }: { matchId: string }) {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Message could not be sent.'); }
     finally { setSending(false); }
   };
-  return <section className="surface mt-6 p-5 sm:p-8" aria-label="Match chat">
+  return <section className="surface mt-6 min-w-0 p-4 sm:p-8" aria-label="Match chat">
     <div className="flex items-center justify-between gap-3">
       <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><MessageCircle size={20} className="text-pitch-400" /> Fan chat</h2>
       <span role="status" className="text-xs text-slate-400">{connected ? 'Connected' : 'Reconnecting'}</span>
@@ -75,8 +75,8 @@ export function ChatPanel({ matchId }: { matchId: string }) {
     {user ? <form className="mt-4 space-y-2" onSubmit={send}>
       <label className="field-label" htmlFor="match-chat-message">Message the fans</label>
       <textarea id="match-chat-message" className="input min-h-20 resize-y" maxLength={300} value={text} onChange={event => setText(event.target.value)} placeholder="Keep it kind and cricket-focused…" />
-      <div className="flex items-center justify-between gap-3"><span className="text-xs text-slate-500">{text.length}/300 · 5 messages per 10 seconds</span>
-        <button className="btn-primary !px-4 !py-2" type="submit" disabled={sending || !text.trim()}>{sending ? 'Checking…' : 'Send message'}</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-slate-500">{text.length}/300 · 5 messages per 10 seconds</span>
+        <button className="btn-primary min-h-11 !px-4 !py-2" type="submit" disabled={sending || !text.trim()}>{sending ? 'Checking…' : 'Send message'}</button></div>
       {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
     </form> : <p className="mt-4 text-sm text-slate-400"><Link to="/login" className="font-semibold text-pitch-300 underline">Log in</Link> to join the chat.</p>}
   </section>;
