@@ -29,7 +29,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
   const statusMessage = !providerStatus
     ? statusFailed ? 'AI status is temporarily unavailable. Verified match stats still work.' : 'Checking AI availability…'
     : !providerStatus.configured ? 'AI wording is not configured. Verified match stats are still available.'
-      : rateLimited ? `${providerStatus.provider} has reached its rate limit${limitedUntil ? ` until ${limitedUntil.toLocaleString()}` : ''}. Verified match stats are still available.`
+      : rateLimited ? 'AI wording is temporarily rate-limited. Verified match stats are still available.'
         : providerStatus.lastFailure ? 'AI wording is temporarily unavailable. Verified match stats are still available.'
           : `AI provider: ${providerStatus.provider}`;
   const submit = async (event: FormEvent) => {
