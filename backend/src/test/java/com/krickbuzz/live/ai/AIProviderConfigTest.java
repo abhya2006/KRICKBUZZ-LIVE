@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -82,5 +83,72 @@ class AIProviderConfigTest {
         };
         assertEquals(Map.of("RUNS", "Recorded runs: {VALUE}."),
                 primary.templates("Use stored facts", facts, fields));
+    }
+
+    @Test
+    void configuredProviderPriorityBuildsOrderedBackups() {
+        var backups = GeminiClient.configuredBackups("groq", "primary-model", "groq, openai, gemini",
+                "", "", "", "openai-backup-model", "openai-key", "groq-key", "gemini-key",
+                "gemini-backup-model", new ObjectMapper());
+
+        assertEquals(List.of("openai", "gemini"), backups.stream().map(GeminiClient::status)
+                .map(GeminiClient.ProviderStatus::provider).toList());
+        assertEquals("openai-backup-model", backups.getFirst().status().model());
+        assertEquals("gemini-backup-model", backups.get(1).status().model());
+        assertTrue(backups.stream().noneMatch(client -> client.status().toString().contains("-key")));
+    }
+
+    @Test
+    void skipsPriorityProvidersWithoutAModel() {
+        var backups = GeminiClient.configuredBackups("groq", "primary-model", "groq,openai,gemini",
+                "", "", "", "", "openai-key", "groq-key", "gemini-key",
+                "gemini-backup-model", new ObjectMapper());
+
+        assertEquals(List.of("gemini"), backups.stream().map(GeminiClient::status)
+                .map(GeminiClient.ProviderStatus::provider).toList());
+    }
+
+    @Test
+    void triesEveryConfiguredProviderInPriorityOrder() {
+        var json = new ObjectMapper();
+        var facts = Map.of("RUNS", "42");
+        var fields = Set.of("RUNS");
+        var gemini = new GeminiClient("gemini", "gemini-key", "gemini-model", json) {
+            @Override Map<String, String> requestTemplates(String instruction, Map<String, String> suppliedFacts,
+                                                            Set<String> suppliedFields) {
+                throw new GeminiException(true, "Gemini unavailable");
+            }
+        };
+        var openai = new GeminiClient("openai", "openai-key", "openai-model", json) {
+            @Override Map<String, String> requestTemplates(String instruction, Map<String, String> suppliedFacts,
+                                                            Set<String> suppliedFields) {
+                assertEquals(facts, suppliedFacts);
+                assertEquals(fields, suppliedFields);
+                return Map.of("RUNS", "Recorded runs are {VALUE}.");
+            }
+        };
+        var groq = new GeminiClient("groq", "groq-key", "groq-model", json, List.of(gemini, openai)) {
+            @Override Map<String, String> requestTemplates(String instruction, Map<String, String> suppliedFacts,
+                                                            Set<String> suppliedFields) {
+                throw new GeminiException(true, "Groq returned HTTP 429", true);
+            }
+        };
+
+        assertEquals(Map.of("RUNS", "Recorded runs are {VALUE}."),
+                groq.templates("Use verified facts only", facts, fields));
+    }
+
+    @Test
+    void healthListsProvidersInOrderWithoutExposingKeys() {
+        var client = new GeminiClient("groq", "groq-secret", "groq-model", new ObjectMapper(), List.of(
+                new GeminiClient("gemini", "gemini-secret", "gemini-model", new ObjectMapper()),
+                new GeminiClient("openai", "openai-secret", "openai-model", new ObjectMapper())));
+
+        var statuses = client.providerStatuses();
+        assertEquals(List.of("groq", "gemini", "openai"), statuses.stream()
+                .map(GeminiClient.ProviderStatus::provider).toList());
+        String rendered = statuses.toString();
+        assertTrue(!rendered.contains("groq-secret") && !rendered.contains("gemini-secret")
+                && !rendered.contains("openai-secret"));
     }
 }

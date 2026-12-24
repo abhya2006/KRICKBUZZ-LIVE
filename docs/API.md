@@ -2,12 +2,13 @@
 
 The backend listens on port 8080 by default. The production Compose frontend proxies `/api` and `/ws` to it. Match identifiers accept `demo` or a match UUID.
 
-AI provider configuration: set `AI_PROVIDER=openai`, `AI_MODEL=gpt-6-luna`, and `OPENAI_API_KEY` to use OpenAI; API usage is billed separately from ChatGPT plans. Gemini and Groq use `GEMINI_API_KEY` and `GROQ_API_KEY` respectively. The backend selects the key matching `AI_PROVIDER`, even when other providers' keys are also configured.
+AI provider configuration: `AI_PROVIDER` selects the primary. `AI_PROVIDER_PRIORITY=groq,gemini,openai` adds ordered backup candidates after the primary. Each candidate needs its own server-side key and model configuration. Status endpoints expose no key material.
 
 | Method | Path | Response |
 | --- | --- | --- |
 | GET | `/api/health` | `{"status":"ok"}` |
 | GET | `/api/ai/status` | Configured provider/model, latest sanitized failure, provider rate-limit remaining/reset headers, and cooldown end; never key material |
+| GET | `/api/ai/providers` | Sanitized provider health entries in failover order; exposes configured state and failure/quota timestamps, never keys |
 | POST | `/api/auth/signup` | Public. `{email,password,name}` → `{token,user:{id,name,email,role}}`; role is always `FAN` |
 | POST | `/api/auth/login` | Public. `{email,password}` → `{token,user:{id,name,email,role}}` |
 | GET | `/api/matches` | Match summaries |

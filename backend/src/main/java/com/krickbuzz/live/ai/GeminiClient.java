@@ -12,7 +12,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,7 +25,7 @@ public class GeminiClient {
     private final String key;
     private final String model;
     private final ObjectMapper json;
-    private final GeminiClient fallback;
+    private final List<GeminiClient> fallbacks;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private volatile Instant lastAttemptAt;
     private volatile Instant lastSuccessAt;
@@ -39,14 +42,18 @@ public class GeminiClient {
     }
 
     public GeminiClient(String provider, String configuredKey, String configuredModel, ObjectMapper json) {
-        this(provider, configuredKey, configuredModel, json, null);
+        this(provider, configuredKey, configuredModel, json, List.of());
     }
 
     GeminiClient(String provider, String configuredKey, String configuredModel, ObjectMapper json, GeminiClient fallback) {
+        this(provider, configuredKey, configuredModel, json, fallback == null ? List.of() : List.of(fallback));
+    }
+
+    GeminiClient(String provider, String configuredKey, String configuredModel, ObjectMapper json, List<GeminiClient> fallbacks) {
         this.provider = provider.toLowerCase(java.util.Locale.ROOT);
         this.key = configuredKey;
         this.model = configuredModel; this.json = json;
-        this.fallback = fallback;
+        this.fallbacks = List.copyOf(fallbacks);
         if (!this.provider.equals("gemini") && !this.provider.equals("groq") && !this.provider.equals("openai"))
             throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, or openai");
         if (!model.matches("[a-zA-Z0-9._/-]+")) throw new IllegalArgumentException("Invalid AI model name");
@@ -61,19 +68,52 @@ public class GeminiClient {
                         @Value("${app.ai.gemini-model:gemini-3.5-flash-lite}") String geminiModel,
                         @Value("${app.ai.fallback-provider:}") String fallbackProvider,
                         @Value("${app.ai.fallback-model:}") String fallbackModel,
+                        @Value("${app.ai.provider-priority:}") String providerPriority,
+                        @Value("${app.ai.groq-model:}") String groqModel,
+                        @Value("${app.ai.openai-model:}") String openAiModel,
                         ObjectMapper json) {
         this(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey),
                 modelForProvider(provider, configuredModel, geminiModel), json,
-                backup(provider, fallbackProvider, fallbackModel, openAiKey, groqKey, geminiKey, json));
+                configuredBackups(provider, configuredModel, providerPriority, fallbackProvider, fallbackModel,
+                        groqModel, openAiModel, openAiKey, groqKey, geminiKey, geminiModel, json));
     }
 
-    private static GeminiClient backup(String primary, String provider, String model, String openAiKey,
-                                       String groqKey, String geminiKey, ObjectMapper json) {
-        if (provider.isBlank()) return null;
-        if (primary.equalsIgnoreCase(provider) || model.isBlank()) {
-            throw new IllegalArgumentException("AI_FALLBACK_PROVIDER must differ from AI_PROVIDER and have an AI_FALLBACK_MODEL");
+    static List<GeminiClient> configuredBackups(String primary, String primaryModel, String priority,
+            String legacyProvider, String legacyModel, String groqModel, String openAiModel,
+            String openAiKey, String groqKey, String geminiKey, String geminiModel, ObjectMapper json) {
+        LinkedHashSet<String> order = new LinkedHashSet<>();
+        if (priority != null && !priority.isBlank()) {
+            for (String candidate : priority.split(",")) {
+                String normalized = candidate.trim().toLowerCase(java.util.Locale.ROOT);
+                if (!normalized.isBlank() && !normalized.equalsIgnoreCase(primary)) order.add(normalized);
+            }
+            if (legacyProvider != null && !legacyProvider.isBlank() && !legacyProvider.equalsIgnoreCase(primary))
+                order.add(legacyProvider.toLowerCase(java.util.Locale.ROOT));
+        } else if (legacyProvider != null && !legacyProvider.isBlank()) {
+            if (legacyProvider.equalsIgnoreCase(primary) || legacyModel == null || legacyModel.isBlank()) {
+                throw new IllegalArgumentException("AI_FALLBACK_PROVIDER must differ from AI_PROVIDER and have an AI_FALLBACK_MODEL");
+            }
+            order.add(legacyProvider.toLowerCase(java.util.Locale.ROOT));
         }
-        return new GeminiClient(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey), model, json);
+        List<GeminiClient> clients = new ArrayList<>();
+        for (String candidate : order) {
+            String model = candidate.equalsIgnoreCase(legacyProvider) && legacyModel != null && !legacyModel.isBlank()
+                    ? legacyModel : modelForCandidate(candidate, primary, primaryModel, geminiModel, groqModel, openAiModel);
+            if (model == null || model.isBlank()) continue;
+            clients.add(new GeminiClient(candidate, keyForProvider(candidate, openAiKey, groqKey, geminiKey), model, json));
+        }
+        return List.copyOf(clients);
+    }
+
+    private static String modelForCandidate(String candidate, String primary, String primaryModel,
+                                            String geminiModel, String groqModel, String openAiModel) {
+        if (candidate.equalsIgnoreCase(primary)) return modelForProvider(candidate, primaryModel, geminiModel);
+        return switch (candidate) {
+            case "gemini" -> geminiModel;
+            case "groq" -> groqModel;
+            case "openai" -> openAiModel;
+            default -> throw new IllegalArgumentException("AI provider priority contains an unsupported provider: " + candidate);
+        };
     }
 
     static String modelForProvider(String provider, String configuredModel, String geminiModel) {
@@ -94,16 +134,23 @@ public class GeminiClient {
 
     public boolean configured() { return hasKey() || fallbackConfigured(); }
 
-    private boolean fallbackConfigured() { return fallback != null && fallback.hasKey(); }
+    private boolean fallbackConfigured() { return fallbacks.stream().anyMatch(GeminiClient::hasKey); }
 
     private GeminiClient activeProvider() {
-        if (fallbackConfigured() && (!hasKey() || (quotaExhausted() && !fallback.quotaExhausted()))) return fallback;
+        if (hasKey() && !quotaExhausted()) return this;
+        for (GeminiClient fallback : fallbacks) if (fallback.hasKey() && !fallback.quotaExhausted()) return fallback;
+        if (!hasKey()) for (GeminiClient fallback : fallbacks) if (fallback.hasKey()) return fallback;
         return this;
     }
 
     public ProviderStatus status() {
         var active = activeProvider();
         return active.providerStatus();
+    }
+
+    /** Sanitized health for configured provider candidates, in failover order. */
+    public List<ProviderStatus> providerStatuses() {
+        return allProviders().stream().map(GeminiClient::providerStatus).toList();
     }
 
     private ProviderStatus providerStatus() {
@@ -123,23 +170,24 @@ public class GeminiClient {
     }
 
     public Map<String, String> templates(String instruction, Map<String, String> facts, Set<String> fields) {
-        var active = activeProvider();
-        try {
-            return active.requestTemplates(instruction, facts, fields);
-        } catch (GeminiException ex) {
-            // Fail over on quota, provider errors, timeouts, and invalid responses.
-            // A live commentary request should move to its backup instead of waiting
-            // for a retry loop; the score path never depends on either provider.
-            if (active == this && fallbackConfigured() && !fallback.quotaExhausted()) {
-                try {
-                    return fallback.requestTemplates(instruction, facts, fields);
-                } catch (GeminiException fallbackFailure) {
-                    throw new GeminiException(true, "Primary and backup AI providers are unavailable",
-                            ex.rateLimited() && fallbackFailure.rateLimited());
-                }
+        GeminiException lastFailure = null;
+        for (GeminiClient candidate : allProviders()) {
+            if (!candidate.hasKey() || candidate.quotaExhausted()) continue;
+            try {
+                return candidate.requestTemplates(instruction, facts, fields);
+            } catch (GeminiException ex) {
+                lastFailure = ex;
             }
-            throw ex;
         }
+        if (lastFailure != null) throw new GeminiException(true, "All configured AI providers are unavailable", lastFailure.rateLimited());
+        throw new GeminiException(false, "No AI provider key is configured");
+    }
+
+    private List<GeminiClient> allProviders() {
+        List<GeminiClient> providers = new ArrayList<>(fallbacks.size() + 1);
+        providers.add(this);
+        providers.addAll(fallbacks);
+        return providers;
     }
 
     Map<String, String> requestTemplates(String instruction, Map<String, String> facts, Set<String> fields) {

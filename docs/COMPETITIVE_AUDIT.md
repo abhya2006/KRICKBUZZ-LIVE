@@ -1,6 +1,6 @@
 # Competitive Audit — KRICKBUZZ LIVE
 
-Audit basis: repository at `c375bad` and read-only production checks on 24 December 2026. Findings distinguish code/test evidence from the public deployment. No production writes were performed.
+Audit basis: repository at `3e18fee` plus local provider-priority changes and read-only production checks on 24 December 2026. Findings distinguish code/test evidence from the public deployment. No production writes were performed.
 
 ## Critical issues
 
@@ -34,12 +34,12 @@ The updated local load harness has measured 50 clients at 77 ms max and 100 clie
 
 ## Medium-priority issues
 
-### AI provider retry/failover coverage is narrower than a resilient multi-provider orchestrator
+### Provider priority is implemented; exponential retry remains absent
 
-- **Evidence:** the current provider client supports a primary plus one configured backup, and switches for missing key/rate limit. Generic 5xx and timeouts do not have the same explicit retry/circuit-breaker policy.
-- **Affected code:** `backend/src/main/java/com/krickbuzz/live/ai/GeminiClient.java` (`activeProvider`, `templates`, `requestTemplates`).
-- **Recommended fix:** add bounded timeout/5xx retry policy and circuit-breaker state, plus unit tests for provider failover and invalid responses. Preserve the current verified database fallback.
-- **Verification:** mocked 429, 5xx, timeout, and malformed JSON tests must assert provider selection and that returned statistics exactly match the verified facts.
+- **Evidence:** the client now supports ordered Groq, Gemini and OpenAI candidates and attempts later configured providers after a quota, timeout, server or invalid-response failure. A provider is skipped when its key or model is absent. The active provider tracks rate-limit/cooldown state; bounded exponential retry is not implemented. The production Groq key currently returns HTTP 429 and no other provider key is configured.
+- **Affected code:** `backend/src/main/java/com/krickbuzz/live/ai/GeminiClient.java` (`configuredBackups`, `activeProvider`, `templates`, `requestTemplates`) and `backend/src/main/java/com/krickbuzz/live/controller/AiStatusController.java`.
+- **Recommended fix:** configure a valid backup provider key and model in the backend secret store. If transient 5xx/timeout retry is added, keep attempts bounded and do not retry 429 before the provider reset window.
+- **Verification:** unit tests assert priority order, 429/503 failover, preserved verified facts and sanitized provider status; production provider success is still unverified.
 
 ### Comment latency remains provider-dependent
 
@@ -69,7 +69,7 @@ cd backend
 .\mvnw.cmd -B -ntp test
 ```
 
-- Passed: 50 tests, 0 failures, 2 skipped (database integration and real Gemini integration).
+- Passed in the latest local run: 55 tests, 0 failures, 2 skipped (database integration and real Gemini integration). CI separately runs PostgreSQL/Redis integration with `RUN_ENGINE_INTEGRATION=true`.
 
 ```powershell
 $env:RUN_ENGINE_INTEGRATION='true'

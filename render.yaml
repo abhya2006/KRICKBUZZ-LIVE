@@ -42,7 +42,13 @@ services:
         value: groq
       - key: AI_MODEL
         value: openai/gpt-oss-20b
+      - key: AI_PROVIDER_PRIORITY
+        value: groq,gemini,openai
+      - key: AI_GROQ_MODEL
+        value: openai/gpt-oss-20b
       - key: GROQ_API_KEY
+        sync: false
+      - key: AI_OPENAI_MODEL
         sync: false
       - key: OPENAI_API_KEY
         sync: false

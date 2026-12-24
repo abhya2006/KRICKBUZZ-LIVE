@@ -14,4 +14,7 @@ public class AiStatusController {
 
     @GetMapping("/status")
     public GeminiClient.ProviderStatus status() { return ai.status(); }
+
+    @GetMapping("/providers")
+    public java.util.List<GeminiClient.ProviderStatus> providers() { return ai.providerStatuses(); }
 }
