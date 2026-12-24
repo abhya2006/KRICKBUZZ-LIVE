@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Subscribers at the same cursor share a database read and serialized payloads. */
 @Component
@@ -84,7 +85,35 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
     @EventListener
     public void onSignal(DeliverySignalPublisher.LocalDeliverySignal signal) {
         log.debug("Delivery wake-up match={} sequence={}", signal.matchId(), signal.sequence());
-        workers.submit(() -> dispatchThrough(signal.matchId(), signal.sequence()));
+        workers.submit(() -> dispatchLive(signal));
+    }
+
+    /** Directly sends the committed DTO when the cursor is contiguous; PostgreSQL repairs gaps. */
+    private void dispatchLive(DeliverySignalPublisher.LocalDeliverySignal signal) {
+        DeliveryDto delivery = signal.delivery();
+        var match = new DeliveryService.MatchRef(signal.matchId(), delivery.matchId());
+        Map<Cursor, List<Subscriber>> direct = new HashMap<>();
+        List<Subscriber> replay = new ArrayList<>();
+        for (Subscriber subscriber : subscribers.values()) {
+            if (!subscriber.match.id().equals(match.id())) continue;
+            subscriber.signaledHead.accumulateAndGet(delivery.sequence(), Math::max);
+            if (subscriber.cursor >= delivery.sequence()) continue;
+            if (subscriber.cursor + 1 == delivery.sequence() && subscriber.busy.compareAndSet(false, true)) {
+                direct.computeIfAbsent(new Cursor(subscriber.match, subscriber.cursor), ignored -> new ArrayList<>())
+                        .add(subscriber);
+            } else if (subscriber.cursor + 1 != delivery.sequence() && !subscriber.busy.get()) {
+                replay.add(subscriber);
+            }
+        }
+        try {
+            TextMessage message = new TextMessage(json.writeValueAsString(delivery));
+            for (List<Subscriber> group : direct.values())
+                for (Subscriber subscriber : group)
+                    workers.submit(() -> send(subscriber, List.of(delivery), List.of(message), delivery.sequence()));
+        } catch (Exception ex) {
+            direct.values().forEach(group -> group.forEach(this::fail));
+        }
+        if (!replay.isEmpty()) workers.submit(() -> dispatchThrough(match.id(), delivery.sequence()));
     }
 
     private void dispatchThrough(UUID matchId, long head) {
@@ -127,8 +156,9 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
             fail(subscriber);
         } finally {
             subscriber.busy.set(false);
-            if (!balls.isEmpty() && subscriber.cursor < head && subscriber.session.isOpen())
-                workers.submit(() -> dispatchThrough(subscriber.match.id(), head));
+            long latestKnown = Math.max(head, subscriber.signaledHead.get());
+            if (!balls.isEmpty() && subscriber.cursor < latestKnown && subscriber.session.isOpen())
+                workers.submit(() -> dispatchThrough(subscriber.match.id(), latestKnown));
         }
     }
 
@@ -152,12 +182,14 @@ public class DeliverySocketHandler extends TextWebSocketHandler {
         final WebSocketSession session;
         final DeliveryService.MatchRef match;
         final AtomicBoolean busy = new AtomicBoolean();
+        final AtomicLong signaledHead;
         volatile long cursor;
 
         Subscriber(WebSocketSession session, DeliveryService.MatchRef match, long cursor) {
             this.session = session;
             this.match = match;
             this.cursor = cursor;
+            this.signaledHead = new AtomicLong(cursor);
         }
     }
 }

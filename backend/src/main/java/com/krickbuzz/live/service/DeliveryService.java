@@ -104,7 +104,8 @@ public class DeliveryService {
             match.setStartedAt(Instant.now());
         }
         balls.saveAndFlush(ball);
-        events.publishEvent(new DeliverySignal(match.getId(), ball.getSequenceNumber()));
+        DeliveryDto delivery = DeliveryDto.from(ball, match.getPublicId() == null ? match.getId().toString() : match.getPublicId());
+        events.publishEvent(new DeliverySignal(match.getId(), delivery));
         commentary.enqueue(ball.getId());
         if (after.legalBalls() >= 120 || after.wickets() >= 10 ||
                 (after.innings() == 2 && after.target() != null && after.runs() >= after.target())) {
@@ -114,7 +115,7 @@ public class DeliveryService {
         if (next.cycle() != after.cycle() || next.innings() != after.innings() || next.nextOver() != ball.getOverNumber()) {
             predictions.settleCompleted(match.getId(), ball);
         }
-        return DeliveryDto.from(ball, "demo");
+        return delivery;
     }
 
     @Transactional(readOnly = true)

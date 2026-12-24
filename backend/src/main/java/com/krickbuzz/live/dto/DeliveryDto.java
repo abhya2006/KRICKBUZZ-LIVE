@@ -1,6 +1,7 @@
 package com.krickbuzz.live.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import com.krickbuzz.live.engine.ScoreState;
 import com.krickbuzz.live.entity.Ball;
@@ -9,6 +10,7 @@ import com.krickbuzz.live.entity.ExtraType;
 
 import java.time.Instant;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record DeliveryDto(long sequence, String matchId, int cycle, int innings,
         int overNumber, int ballNumber, boolean legal, int runs, int extras, ExtraType extraType,
         boolean wicket, DismissalType dismissalType, String batsmanName, String bowlerName,

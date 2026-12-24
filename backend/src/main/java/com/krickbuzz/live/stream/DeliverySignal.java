@@ -1,6 +1,10 @@
 package com.krickbuzz.live.stream;
 
+import com.krickbuzz.live.dto.DeliveryDto;
+
 import java.util.UUID;
 
-/** A wake-up hint. Consumers always read deliveries from PostgreSQL. */
-public record DeliverySignal(UUID matchId, long sequence) {}
+/** A committed delivery hint. PostgreSQL remains authoritative for replay and gap repair. */
+public record DeliverySignal(UUID matchId, DeliveryDto delivery) {
+    public long sequence() { return delivery.sequence(); }
+}

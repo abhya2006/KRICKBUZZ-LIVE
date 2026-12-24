@@ -1,5 +1,6 @@
 package com.krickbuzz.live.stream;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -12,7 +13,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 
 /** Starts the optional Redis listener outside application startup and retries safely. */
 @Component
@@ -21,11 +21,13 @@ public class RedisListenerStarter {
     private static final Logger log = LoggerFactory.getLogger(RedisListenerStarter.class);
     private final RedisConnectionFactory factory;
     private final ApplicationEventPublisher events;
+    private final ObjectMapper json;
     private volatile RedisMessageListenerContainer container;
 
-    public RedisListenerStarter(RedisConnectionFactory factory, ApplicationEventPublisher events) {
+    public RedisListenerStarter(RedisConnectionFactory factory, ApplicationEventPublisher events, ObjectMapper json) {
         this.factory = factory;
         this.events = events;
+        this.json = json;
     }
 
     @Scheduled(initialDelayString = "${app.redis.listener-initial-delay:15000}",
@@ -61,11 +63,10 @@ public class RedisListenerStarter {
         listener.setMaxSubscriptionRegistrationWaitingTime(5_000);
         listener.addMessageListener((message, pattern) -> {
             try {
-                String[] parts = new String(message.getBody(), StandardCharsets.UTF_8).split(":", 2);
-                long sequence = Long.parseLong(parts[1]);
-                if (sequence > 0) events.publishEvent(new DeliverySignalPublisher.LocalDeliverySignal(
-                        UUID.fromString(parts[0]), sequence));
-            } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) { }
+                DeliverySignal signal = json.readValue(new String(message.getBody(), StandardCharsets.UTF_8), DeliverySignal.class);
+                if (signal.sequence() > 0) events.publishEvent(new DeliverySignalPublisher.LocalDeliverySignal(
+                        signal.matchId(), signal.delivery()));
+            } catch (Exception ignored) { }
         }, new ChannelTopic(RedisDeliveryBus.CHANNEL));
         // This container is deliberately not a Spring bean because starting it
         // during context refresh must never hold the HTTP server startup hostage.

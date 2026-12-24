@@ -3,12 +3,12 @@
 ## Event path
 
 1. Spring writes and commits every ball and score snapshot in PostgreSQL.
-2. After commit, the app publishes a short match ID and sequence hint to Redis Pub/Sub.
-3. Each backend instance wakes its WebSocket dispatcher when it receives the hint.
-4. The dispatcher reads committed balls after each fan's cursor from PostgreSQL and sends them in sequence order.
+2. After commit, the app publishes the committed delivery DTO and sequence to local listeners and Redis Pub/Sub.
+3. Each backend instance sends the DTO directly when a fan's cursor is exactly one sequence behind.
+4. If a client is behind or a notification is missed, the dispatcher reads the ordered committed deliveries after that fan's cursor from PostgreSQL.
 5. If a Redis Pub/Sub hint is lost or Redis is briefly down, each instance checks its active matches against PostgreSQL once a second and catches up.
 
-Redis Pub/Sub carries notifications only. PostgreSQL holds the durable ball history and powers reconnect replay.
+Redis Pub/Sub carries low-latency delivery payloads. PostgreSQL remains the source of truth and powers reconnect replay and gap repair.
 
 The full scorecard is cached under a match and delivery sequence for ten seconds. Once a new ball arrives, its sequence gives the next scorecard a new cache key. A short local cache absorbs requests between ball updates and reduces Redis and PostgreSQL work.
 

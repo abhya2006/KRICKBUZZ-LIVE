@@ -27,7 +27,7 @@ public class DeliverySignalPublisher {
     public void committed(DeliverySignal signal) {
         org.slf4j.LoggerFactory.getLogger(DeliverySignalPublisher.class)
                 .debug("Committed delivery match={} sequence={}", signal.matchId(), signal.sequence());
-        events.publishEvent(new LocalDeliverySignal(signal.matchId(), signal.sequence()));
+        events.publishEvent(new LocalDeliverySignal(signal.matchId(), signal.delivery()));
         RedisDeliveryBus bus = redis.getIfAvailable();
         if (bus != null) outbound.execute(() -> bus.publish(signal));
     }
@@ -36,5 +36,7 @@ public class DeliverySignalPublisher {
     public void shutdown() { outbound.shutdownNow(); }
 
     /** Local signal avoids feeding received Redis messages back into Redis. */
-    public record LocalDeliverySignal(java.util.UUID matchId, long sequence) {}
+    public record LocalDeliverySignal(java.util.UUID matchId, com.krickbuzz.live.dto.DeliveryDto delivery) {
+        public long sequence() { return delivery.sequence(); }
+    }
 }
