@@ -10,6 +10,8 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URI;
@@ -17,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 
 @Component
 public class GoogleOAuthSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
+    private static final Logger log = LoggerFactory.getLogger(GoogleOAuthSuccessHandler.class);
     private final AuthService auth;
     private final String frontendUrl;
 
@@ -38,11 +41,18 @@ public class GoogleOAuthSuccessHandler extends SimpleUrlAuthenticationSuccessHan
         }
         Object verifiedValue = google.getAttributes().getOrDefault("email_verified", google.getAttributes().get("verified_email"));
         boolean verified = Boolean.TRUE.equals(verifiedValue) || "true".equalsIgnoreCase(String.valueOf(verifiedValue));
-        AuthService.AuthResponse result = auth.loginWithGoogle(
-                String.valueOf(google.getAttributes().getOrDefault("sub", google.getAttributes().getOrDefault("id", ""))),
-                String.valueOf(google.getAttributes().getOrDefault("email", "")),
-                verified,
-                String.valueOf(google.getAttributes().getOrDefault("name", "")));
+        AuthService.AuthResponse result;
+        try {
+            result = auth.loginWithGoogle(
+                    String.valueOf(google.getAttributes().getOrDefault("sub", google.getAttributes().getOrDefault("id", ""))),
+                    String.valueOf(google.getAttributes().getOrDefault("email", "")),
+                    verified,
+                    String.valueOf(google.getAttributes().getOrDefault("name", "")));
+        } catch (RuntimeException ex) {
+            log.warn("Google OAuth account processing failed (type={})", ex.getClass().getSimpleName());
+            response.sendRedirect(failureRedirect());
+            return;
+        }
         var oauthSession = request.getSession(false);
         if (oauthSession != null) oauthSession.invalidate();
         response.setHeader("Cache-Control", "no-store");

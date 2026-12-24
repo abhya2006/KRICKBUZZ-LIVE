@@ -17,11 +17,16 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 
 @Configuration
 public class SecurityConfig {
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
 
     @Bean
@@ -54,8 +59,13 @@ public class SecurityConfig {
                 .addFilterBefore(jwt, UsernamePasswordAuthenticationFilter.class);
         if (registrations.getIfAvailable() != null) {
             http.oauth2Login(oauth -> oauth.successHandler(googleSuccess)
-                    .failureHandler((request, response, exception) -> response.sendRedirect(
-                            googleSuccess.failureRedirect())));
+                    .failureHandler((request, response, exception) -> {
+                        String errorCode = exception instanceof OAuth2AuthenticationException oauthError
+                                ? oauthError.getError().getErrorCode()
+                                : exception.getClass().getSimpleName();
+                        log.warn("Google OAuth login failed (code={})", errorCode.replaceAll("[^A-Za-z0-9_.-]", "_"));
+                        response.sendRedirect(googleSuccess.failureRedirect());
+                    }));
         }
         return http.build();
     }
