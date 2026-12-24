@@ -18,11 +18,11 @@ public interface PredictionRepository extends JpaRepository<Prediction, UUID> {
         select p.user.id as userId, p.user.username as username, p.user.displayName as displayName,
                sum(p.pointsAwarded) as points,
                sum(case when p.status = :won then 1 else 0 end) as correct
-        from Prediction p where p.match.id = :matchId and p.type = :type
+        from Prediction p where p.match.id = :matchId and p.type = :type and p.status <> :voided
         group by p.user.id, p.user.username, p.user.displayName
         """)
     List<LeaderboardRow> leaderboard(@Param("matchId") UUID matchId, @Param("type") PredictionType type,
-                                     @Param("won") PredictionStatus won);
+                                     @Param("won") PredictionStatus won, @Param("voided") PredictionStatus voided);
 
     interface LeaderboardRow {
         UUID getUserId();

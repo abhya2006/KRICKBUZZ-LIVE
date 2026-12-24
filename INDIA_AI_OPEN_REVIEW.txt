@@ -1,0 +1,107 @@
+INDIA AI OPEN — KRICKBUZZ LIVE REVIEW
+24 December 2026
+
+Challenge brief
+https://indiaaiopen.acciojob.com/aiopen/
+
+Verdict
+
+Abhi submit mat karo. Core features kaafi had tak implemented hain, lekin
+review mein live match page ek load par blank hua, submission hostname par
+WebSocket connect nahi hua, aur Groq quota khatam hone se AI features fallback
+par chale gaye. Challenge mandatory features ko submitted live link par
+score karta hai.
+
+SUBMIT KARNE SE PEHLE FIX KARO
+
+1. P0 | M7 | Leaderboard crash se match page blank
+   Live browser console mein null par length read karne ka error aaya.
+   Deployed bundle mein crash leaderboard ke leaders.length par trace hua.
+   Dusre load par page render hua, isliye issue intermittent hai.
+   Fix — Leaderboard response ko array validate karo, panel ke andar error
+   dikhao aur match route par error boundary lagao.
+   Code — frontend/src/components/PredictionPanel.tsx:25
+          frontend/src/api/client.ts:57
+
+2. P0 | M3 | Submitted hostname par WebSocket contract
+   wss://krickbuzz-live.vercel.app/ws ka handshake 10 seconds mein complete
+   nahi hua. Browser app aur repo ka smoke test direct Render host use karte
+   hain. Render par 50 clients ko chaar consecutive balls sab receive hui.
+   Ball timestamp se max observed arrival lag 159 ms tha. Reconnect par do
+   missed balls increasing sequence order mein mili.
+   Fix — Submission ke liye jis hostname ko use karoge, usi par /api aur /ws
+   verify karo. Smoke test mein hostname override hata kar submitted origin
+   test karo.
+   Code — frontend/vercel.json:4
+          frontend/scripts/live-smoke-check.mjs:3
+
+3. P0 | M5/M6 | AI quota exhausted
+   Live Groq HTTP 429 par tha. Recent 60 commentary entries mein 34 FALLBACK,
+   26 PENDING aur 0 AI DONE thi. Provider unavailable hone par chat word-list
+   moderation use karta hai.
+   Fix — Provider capacity confirm karo. New deliveries ki AI commentary,
+   normal chat broadcast, abusive chat ka HTTP 422 aur sixth send ka HTTP 429
+   live verify karo.
+   Code — backend/src/main/java/com/krickbuzz/live/ai/CommentaryWorker.java:48
+          backend/src/main/java/com/krickbuzz/live/service/ChatModerationService.java:21
+   Live — https://krickbuzz-live.vercel.app/api/ai/status
+
+4. P1 | M6 | Ask the Match question ka scope ignore karta hai
+   Live par innings 1 ka score poochha, jawab innings 2 ka mila. Kal kitne
+   runs honge poochha, tab bhi current score mila. Keyword matching question
+   ki innings aur time scope resolve nahi karti.
+   Fix — Requested innings ka stored score query karo. Future aur unsupported
+   questions ko explicitly refuse karo.
+   Code — backend/src/main/java/com/krickbuzz/live/ai/MatchFactsService.java:20
+
+5. P1 | M4 | Skipped over ki prediction PENDING reh sakti hai
+   Fan next over predict kar sakta hai aur innings usse pehle all-out ya
+   chase complete hone se khatam ho sakti hai. Us over mein koi ball nahi
+   hone par settlement prediction ko skip karta hai.
+   Fix — Jo over kabhi start nahi hua uski prediction cancel karo.
+   10/3/0 points, row lock aur duplicate protection code mein implemented hain.
+   Code — backend/src/main/java/com/krickbuzz/live/service/PredictionService.java:43
+
+6. P1 | Uptime | Render Free configuration
+   Deployment config mein API aur Postgres dono Free hain. Agar actual
+   deployment isi plan par hai, idle par API sleep karegi aur simulator
+   rukega. Free Postgres creation ke 30 din baad expire hota hai. Brief mein
+   live link 31 January tak chahiye.
+   Fix — Actual deployed plans aur database expiry verify karo. Demo match ka
+   simulator bina manual intervention ke chalta rehna chahiye.
+   Code — render.yaml:8
+   Docs — https://render.com/docs/free
+
+GOOD-TO-HAVE, BONUS AUR SUBMISSION CHECKLIST
+
+- G1, two-instance Redis fanout. Pub/Sub code present hai. Deployment
+  configuration mein ek API instance hai aur two-instance fanout live verify
+  nahi hua. Reference — docs/REDIS_STREAM.md:15
+- G2, innings summary. Older summaries mein teen highlights mile. Latest
+  teen summaries FAILED thi. Provider recovery par failed jobs ko retry karne
+  ka path chahiye.
+  Code — backend/src/main/java/com/krickbuzz/live/ai/InningsSummaryService.java:44
+- Bonus. Offline PWA ke teen tests pass hue. Wicket push notifications aur
+  voice Ask missing hain.
+- Submission. Repo public hai aur creation date eligible hai. Local history
+  mein 21–23 December ke commits hain. Portal five-day commit history
+  maangta hai. README mein test login aur AI usage log missing hain.
+  https://api.github.com/repos/abhya2006/KRICKBUZZ-LIVE
+
+VERIFICATION
+
+Passed — Live health, demo scorecard, ascending API replay, unauthenticated
+admin HTTP 401, direct Render par 50-client fanout aur reconnect replay.
+Local service-worker suite ke 3/3 tests pass hue.
+
+Pending verification — Authenticated signup/login, FAN ka admin HTTP 403,
+prediction settlement aur chat write/moderation live verify nahi hue. Local
+Java suite run nahi hui kyunki Java/Maven available nahi the.
+
+FIX ORDER
+
+1. Blank match page
+2. Submitted hostname ka WebSocket aur uptime
+3. AI provider quota
+4. Ask aur prediction edge cases
+5. Authenticated smoke test aur README checklist

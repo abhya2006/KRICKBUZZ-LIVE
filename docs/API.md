@@ -12,7 +12,7 @@ AI provider configuration: set `AI_PROVIDER=openai`, `AI_MODEL=gpt-6-luna`, and 
 | POST | `/api/auth/login` | Public. `{email,password}` → `{token,user:{id,name,email,role}}` |
 | GET | `/api/matches` | Match summaries |
 | GET | `/api/matches/{id}` | Match summary, or 404 |
-| GET | `/api/matches/{id}/balls?since=0` | `{"balls":[...]}` with up to 200 deliveries after `since`, ascending |
+| GET | `/api/matches/{id}/balls?since=0` | `{"balls":[...]}` with all committed deliveries after `since` through the head at request time, ascending |
 | GET | `/api/matches/{id}/snapshot` | `{"balls":[...]}` with the latest 60 deliveries, newest first |
 | GET | `/api/matches/{id}/prediction-window` | Current locked and upcoming over, with estimated close time |
 | POST | `/api/matches/{id}/predictions` | Bearer token required. `{innings,over,bucket}` with `0-5`, `6-10`, or `11+` |
@@ -20,7 +20,7 @@ AI provider configuration: set `AI_PROVIDER=openai`, `AI_MODEL=gpt-6-luna`, and 
 | GET | `/api/matches/{id}/chat` | Latest 50 stored messages |
 | POST | `/api/matches/{id}/chat` | Bearer token required. `{text}`; 422 when blocked, 429 above limit |
 | GET | `/api/matches/{id}/commentary` | Latest 60 lines. `DONE` is AI-generated; `FALLBACK` is a verified-data line used while provider quota is exhausted. |
-| POST | `/api/matches/{id}/ask` | Answer based on current innings statistics |
+| POST | `/api/matches/{id}/ask` | Answer based on recorded statistics for the requested innings of the current cycle |
 | POST | `/api/matches/{id}/simulate` | ADMIN bearer token required; advances the `demo` simulator by one saved delivery |
 | GET | `/api/admin/matches/{id}/simulator` | ADMIN bearer token required; reads whether automatic demo scoring is enabled |
 | PUT | `/api/admin/matches/{id}/simulator` | ADMIN bearer token required; `{ "enabled": false }` pauses automatic scoring so an operator can enter a real delivery |
@@ -29,7 +29,7 @@ AI provider configuration: set `AI_PROVIDER=openai`, `AI_MODEL=gpt-6-luna`, and 
 | PUT | `/api/admin/matches/{id}/roster` | ADMIN bearer token required; replaces each side's 11-player batting order and five-player bowling order; names must be unique and bowlers must belong to their side |
 | POST | `/api/admin/ml/training-data` | Import and retrain the win probability model from historical chase snapshots |
 
-Ask accepts JSON `{"question":"Who is the top scorer?"}` and returns `{"answer":"..."}`. Supported topics include top scorer, runs, wickets, overs and run rate. Empty or oversized questions return 400. If provider wording is unavailable, the response uses verified PostgreSQL facts and says so. Check `GET /api/ai/status` for the provider's latest sanitized failure state.
+Ask accepts JSON `{"question":"Who is the top scorer?"}` and returns `{"answer":"..."}`. Supported topics include top scorer, runs, wickets, overs, legal balls and run rate. Questions can name the first or second innings of the current demo cycle. Questions about future play or unsupported scopes receive a refusal. Empty or oversized questions return 400. If provider wording is unavailable, the response uses verified PostgreSQL facts and says so. Check `GET /api/ai/status` for the active provider's sanitized status.
 
 Connect to `/ws?matchId=demo&since=0` for individual delivery JSON messages. Reconnect with the last received sequence to replay committed deliveries. Each delivery includes `type: "ball"`, `seq`, `sequence`, `cycle`, `innings`, `overNumber`, `ballNumber`, `legal`, `runs`, `extras`, `inningsRuns`, `inningsWickets`, `legalBalls`, `overs` and `runRate`.
 

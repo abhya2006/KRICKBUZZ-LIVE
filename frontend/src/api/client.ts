@@ -4,8 +4,7 @@
  * base URL, headers and error handling live in one place.
  */
 
-// Production builds use the same-origin Vercel rewrite. A project-level VITE_API_BASE_URL
-// can otherwise send browsers directly to Render and fail the cross-origin OPTIONS check.
+// Production serves the app and API on the same origin.
 // Local development still supports an explicit backend URL through VITE_API_BASE_URL.
 export const API_BASE_URL: string = (import.meta.env.PROD ? '/api' : (import.meta.env.VITE_API_BASE_URL ?? '/api')).replace(/\/+$/, '');
 
@@ -71,5 +70,8 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
     throw new ApiError(response.status, message, parsed);
   }
 
+  if (!isJson || parsed === null) {
+    throw new ApiError(502, 'The server returned an invalid response. Please try again.');
+  }
   return parsed as T;
 }

@@ -29,8 +29,7 @@ export interface Delivery {
 }
 
 export function deliverySocketUrl(matchId: string, since: number): string {
-  const defaultUrl = import.meta.env.PROD ? 'wss://krickbuzz-api.onrender.com/ws' : '/ws';
-  const url = new URL(import.meta.env.VITE_WS_URL || defaultUrl, window.location.href);
+  const url = new URL(import.meta.env.VITE_WS_URL || '/ws', window.location.href);
   url.protocol = url.protocol === 'https:' || url.protocol === 'wss:' ? 'wss:' : 'ws:';
   url.searchParams.set('matchId', matchId);
   url.searchParams.set('since', String(since));

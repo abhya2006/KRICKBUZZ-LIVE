@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 
-const baseUrl = (process.env.LIVE_BASE_URL || 'https://krickbuzz-live.vercel.app').replace(/\/$/, '');
-const wsUrl = new URL(process.env.LIVE_WS_URL || '/ws', baseUrl);
-wsUrl.protocol = wsUrl.protocol === 'https:' || wsUrl.protocol === 'wss:' ? 'wss:' : 'ws:';
-if (wsUrl.hostname === 'krickbuzz-live.vercel.app') wsUrl.hostname = 'krickbuzz-api.onrender.com';
+const baseUrl = new URL(process.env.LIVE_BASE_URL || 'https://krickbuzz-api.onrender.com').origin;
+const wsUrl = new URL('/ws', baseUrl);
+wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
 const results = [];
 let fanToken = null;
 
@@ -20,7 +19,7 @@ async function getJson(path) {
   let lastError;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(20000) });
+      const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(20000), redirect: 'error' });
       if (response.status >= 500 && attempt < 2) {
         await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
         continue;
@@ -46,9 +45,10 @@ function socketStream(cursor, count = 1) {
       try {
         const message = JSON.parse(event.data);
         if (message.type !== 'ball') return;
-        const received = { message, at: performance.now() };
+        const received = { message, at: Date.now() };
         const waiter = waiters[index][0];
-        const sequence = message.seq ?? message.sequence;
+        const sequence = message.seq;
+        if (!Number.isSafeInteger(sequence)) throw new Error('Ball has no integer seq');
         if (waiter && sequence > waiter.afterSequence) {
           waiters[index].shift();
           clearTimeout(waiter.timer);
@@ -67,7 +67,7 @@ function socketStream(cursor, count = 1) {
     socket.onerror = () => { clearTimeout(timer); reject(new Error('WebSocket connection failed')); };
   })));
   const nextBall = (index, timeoutMs = 10000, afterSequence = -1) => {
-    while (queues[index].length && (queues[index][0].message.seq ?? queues[index][0].message.sequence) <= afterSequence)
+    while (queues[index].length && queues[index][0].message.seq <= afterSequence)
       queues[index].shift();
     if (queues[index].length) return Promise.resolve(queues[index].shift());
     return new Promise((resolve, reject) => {
@@ -83,6 +83,13 @@ function socketStream(cursor, count = 1) {
 }
 
 let cursor = 0;
+await check('Public match page on submitted origin', async () => {
+  const response = await fetch(`${baseUrl}/matches/demo`, { signal: AbortSignal.timeout(20000), redirect: 'error' });
+  assert.equal(response.status, 200, 'Match page must be served on the submitted origin');
+  assert.match(await response.text(), /id="root"/, 'Match page did not return the frontend shell');
+  return baseUrl;
+});
+
 await check('Health contract', async () => {
   const health = await getJson('/api/health');
   assert.equal(health.status, 'ok');
@@ -107,15 +114,23 @@ await check('Database sequence replay', async () => {
   return `returned ${seqs.length} ordered ball(s), including seq ${cursor}`;
 });
 
-await check('Ask the Match fallback contract', async () => {
+async function ask(question) {
   const response = await fetch(`${baseUrl}/api/matches/demo/ask`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question: 'Who is the top scorer?' }), signal: AbortSignal.timeout(25000),
+    body: JSON.stringify({ question }), redirect: 'error', signal: AbortSignal.timeout(25000),
   });
   const body = await response.json().catch(() => null);
   assert.equal(response.status, 200, `Ask returned HTTP ${response.status}`);
   assert.ok(typeof body?.answer === 'string' && body.answer.trim(), 'Ask answer is empty');
   return body.answer;
+}
+
+await check('Ask the Match contract and future refusal', async () => {
+  const scorer = await ask('Who is the top scorer?');
+  const refusal = await ask('How many runs will the batting side score tomorrow?');
+  assert.match(refusal, /I can only answer from recorded match data/i,
+    'Ask should refuse an unsupported future question');
+  return scorer;
 });
 
 await check('Prediction, leaderboard and chat read APIs', async () => {
@@ -141,10 +156,10 @@ await check('Unauthenticated admin is rejected', async () => {
 try {
   const status = await getJson('/api/ai/status');
   const retryUntil = status.rateLimitedUntil ? Date.parse(status.rateLimitedUntil) : 0;
-  const rateLimited = /429|rate.limit/i.test(status.lastFailure || '') || retryUntil > Date.now();
+  const rateLimited = retryUntil > Date.now();
   results.push({
     name: 'AI provider readiness',
-    status: rateLimited ? 'WARN' : 'PASS',
+    status: !status.configured || rateLimited || !status.lastSuccessAt || status.lastFailure ? 'WARN' : 'PASS',
     detail: `${status.provider}/${status.model}; configured=${status.configured}; rateLimited=${rateLimited}`,
   });
 } catch (error) {
@@ -152,37 +167,56 @@ try {
 }
 
 await check('50-client live WebSocket fanout', async () => {
+  const initial = await getJson('/api/matches/demo/scorecard');
+  cursor = initial.sequence;
   const stream = socketStream(cursor, 50);
   try {
     await stream.opened;
     const baseline = await getJson('/api/matches/demo/scorecard');
-    const messages = await Promise.all(stream.sockets.map((_, index) => stream.nextBall(index, 10000, baseline.sequence)));
-    const seqs = [...new Set(messages.map(item => item.message.seq ?? item.message.sequence))];
-    const arrivedAt = messages.map(item => item.at).sort((a, b) => a - b);
-    const p95Spread = Math.round(arrivedAt[Math.ceil(arrivedAt.length * 0.95) - 1] - arrivedAt[0]);
-    assert.equal(messages.length, 50);
-    assert.equal(seqs.length, 1, 'Clients received different sequence numbers');
-    assert.ok(seqs[0] > baseline.sequence, 'Live sequence did not advance after the baseline');
-    assert.ok(p95Spread <= 1000, `fanout p95 spread was ${p95Spread} ms, above 1000 ms`);
-    return `seq ${seqs[0]} reached all 50; first-to-p95 fanout spread ${p95Spread} ms`;
+    let maxLag = 0;
+    let previousCreatedAt;
+    for (let offset = 1; offset <= 4; offset++) {
+      const expected = baseline.sequence + offset;
+      const ignoreThrough = offset === 1 ? baseline.sequence : -1;
+      const messages = await Promise.all(stream.sockets.map((_, index) => stream.nextBall(index, 10000, ignoreThrough)));
+      for (const { message, at } of messages) {
+        assert.equal(message.seq, expected, 'Clients must receive every ball in order');
+        const createdAt = Date.parse(message.createdAt);
+        assert.ok(Number.isFinite(createdAt), 'Ball has no valid createdAt timestamp');
+        maxLag = Math.max(maxLag, at - createdAt);
+        assert.ok(at >= createdAt, 'Client clock is behind the server clock');
+        assert.ok(at - createdAt <= 1000, `seq ${expected} took ${at - createdAt} ms to reach a client`);
+      }
+      const createdAt = Date.parse(messages[0].message.createdAt);
+      if (previousCreatedAt !== undefined) {
+        assert.ok(createdAt - previousCreatedAt <= 3000, 'Simulator gap exceeded three seconds');
+      }
+      previousCreatedAt = createdAt;
+    }
+    return `four consecutive balls reached all 50 clients; max arrival lag ${maxLag} ms`;
   } finally { for (const socket of stream.sockets) socket.close(1000, 'smoke check complete'); }
 });
 
 await check('WebSocket reconnect replay order', async () => {
   const beforeDisconnect = await getJson('/api/matches/demo/scorecard');
   const resumeCursor = beforeDisconnect.sequence;
-  await new Promise(resolve => setTimeout(resolve, 5600));
+  const deadline = performance.now() + 15000;
+  let missed = [];
+  while (missed.length < 2 && performance.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 650));
+    missed = (await getJson(`/api/matches/demo/balls?since=${resumeCursor}`)).balls;
+  }
+  assert.ok(missed.length >= 2, 'Simulator did not produce two missed deliveries');
   const resumed = socketStream(resumeCursor, 1);
   try {
     await resumed.opened;
-    const messages = await Promise.all([
-      resumed.nextBall(0, 8000, resumeCursor),
-      resumed.nextBall(0, 8000, resumeCursor),
-    ]);
-    const sequences = messages.map(item => item.message.seq ?? item.message.sequence);
-    assert.equal(sequences[0], resumeCursor + 1, 'First missed sequence was not replayed');
-    assert.equal(sequences[1], resumeCursor + 2, 'Second missed sequence was not replayed in order');
-    return `replayed ${sequences[0]}, ${sequences[1]} in order after disconnect`;
+    for (const ball of missed) {
+      const { message } = await resumed.nextBall(0, 8000);
+      assert.equal(message.seq, ball.seq, 'Missed sequence was not replayed in order');
+    }
+    const { message } = await resumed.nextBall(0, 8000);
+    assert.equal(message.seq, missed.at(-1).seq + 1, 'Stream did not resume after replay');
+    return `replayed ${missed.length} missed balls and resumed from seq ${message.seq}`;
   } finally { for (const socket of resumed.sockets) socket.close(1000, 'smoke check complete'); }
 });
 
@@ -210,9 +244,16 @@ if (process.env.LIVE_TEST_EMAIL && process.env.LIVE_TEST_PASSWORD) {
 
 if (process.env.LIVE_ALLOW_WRITES === 'true' && fanToken) {
   await check('Prediction create and duplicate protection', async () => {
-    const window = await getJson('/api/matches/demo/prediction-window');
+    const deadline = performance.now() + 25000;
+    const minimumTimeToSubmit = 2000;
+    let window;
+    do {
+      window = await getJson('/api/matches/demo/prediction-window');
+      if (!window.estimatedCloseAt || Date.parse(window.estimatedCloseAt) - Date.now() >= minimumTimeToSubmit) break;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    } while (performance.now() < deadline);
     assert.ok(window.upcoming, 'No upcoming prediction over is available');
-    if (window.estimatedCloseAt && Date.parse(window.estimatedCloseAt) - Date.now() < 5000)
+    if (window.estimatedCloseAt && Date.parse(window.estimatedCloseAt) - Date.now() < minimumTimeToSubmit)
       throw new Error('Prediction lock is too close; rerun at the start of the next over');
     const request = {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fanToken}` },
@@ -228,6 +269,7 @@ if (process.env.LIVE_ALLOW_WRITES === 'true' && fanToken) {
 
   await check('Chat write and live WebSocket broadcast', async () => {
     const chatUrl = new URL('/ws/chat', wsUrl);
+    chatUrl.searchParams.set('matchId', 'demo');
     const socket = new WebSocket(chatUrl);
     const messageText = `Live smoke check ${new Date().toISOString()}`;
     const broadcast = new Promise((resolve, reject) => {

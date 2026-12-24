@@ -12,7 +12,10 @@ const buckets = [
 
 export function PredictionPanel({ matchId, windowKey }: { matchId: string; windowKey: string }) {
   const [windowData, setWindowData] = useState<PredictionWindow | null>(null);
-  const [leaders, setLeaders] = useState<LeaderboardEntry[]>([]);
+  const [leaders, setLeaders] = useState<LeaderboardEntry[] | null>(null);
+  const [leaderboardError, setLeaderboardError] = useState(false);
+  const [leaderboardRefresh, setLeaderboardRefresh] = useState(0);
+  const [windowError, setWindowError] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now);
   const [pending, setPending] = useState(false);
@@ -22,15 +25,25 @@ export function PredictionPanel({ matchId, windowKey }: { matchId: string; windo
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([getPredictionWindow(matchId, controller.signal), getLeaderboard(matchId, controller.signal)])
-      .then(([nextWindow, leaderboard]) => {
-        const previousKey = windowData ? `${windowData.upcoming.cycle}-${windowData.upcoming.innings}-${windowData.upcoming.over}` : '';
-        const newKey = `${nextWindow.upcoming.cycle}-${nextWindow.upcoming.innings}-${nextWindow.upcoming.over}`;
-        if (previousKey && previousKey !== newKey) { setChosen(null); setMessage(''); }
-        setWindowData(nextWindow); setLeaders(leaderboard); setError('');
-      }).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Prediction data is unavailable.'); });
+    void getPredictionWindow(matchId, controller.signal).then(nextWindow => {
+      if (!controller.signal.aborted) {
+        setWindowData(nextWindow);
+        setWindowError(false);
+      }
+    }).catch(() => { if (!controller.signal.aborted) setWindowError(true); });
     return () => controller.abort();
   }, [matchId, windowKey]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getLeaderboard(matchId, controller.signal).then(leaderboard => {
+      if (!controller.signal.aborted) {
+        setLeaders(leaderboard);
+        setLeaderboardError(false);
+      }
+    }).catch(() => { if (!controller.signal.aborted) setLeaderboardError(true); });
+    return () => controller.abort();
+  }, [matchId, windowKey, leaderboardRefresh]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -41,14 +54,19 @@ export function PredictionPanel({ matchId, windowKey }: { matchId: string; windo
   const seconds = windowData?.estimatedCloseAt ? Math.max(0, Math.ceil((Date.parse(windowData.estimatedCloseAt) - now) / 1000)) : null;
   const locked = seconds === 0 && Boolean(windowData?.currentLocked);
 
+  useEffect(() => {
+    setError('');
+    setMessage('');
+  }, [windowKeyValue]);
+
   const choose = async (bucket: typeof buckets[number]['value']) => {
-    if (!windowData || pending || locked || !user) return;
+    if (!windowData || windowError || pending || locked || !user) return;
     setPending(true); setMessage(''); setError('');
     try {
       await submitPrediction(matchId, { innings: windowData.upcoming.innings, over: windowData.upcoming.over, bucket });
       setChosen({ key: windowKeyValue, bucket });
       setMessage('Your prediction is saved and will lock automatically when the over begins.');
-      setLeaders(await getLeaderboard(matchId, new AbortController().signal));
+      setLeaderboardRefresh(value => value + 1);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save this prediction.');
     } finally { setPending(false); }
@@ -58,7 +76,8 @@ export function PredictionPanel({ matchId, windowKey }: { matchId: string; windo
     <div className="surface p-5 sm:p-8">
       <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Target size={20} className="text-pitch-400" /> Over predictions</h2>
       {error && <p role="alert" className="mt-3 text-sm text-amber-300">{error}</p>}
-      {!windowData ? <p role="status" className="mt-4 text-slate-400">Loading prediction window…</p> : <>
+      {windowError ? <p role="alert" className="mt-4 text-amber-300">Prediction window is temporarily unavailable.</p>
+        : !windowData ? <p role="status" className="mt-4 text-slate-400">Loading prediction window…</p> : <>
         {windowData.currentLocked && <p className="mt-4 flex items-center gap-2 text-sm text-slate-400"><Lock size={15} /> Over {windowData.currentLocked.over} is locked · Innings {windowData.currentLocked.innings}</p>}
         <p className="mt-3 text-sm font-semibold text-pitch-300">Predict · Cycle {windowData.upcoming.cycle} · Innings {windowData.upcoming.innings} · Over {windowData.upcoming.over}</p>
         <p className="mt-1 text-xs text-slate-400">{seconds === null ? 'Open for predictions until this over begins.' : seconds > 0 ? `Locks in about ${seconds}s. Extras can extend the window.` : 'This prediction window is locked.'}</p>
@@ -80,7 +99,10 @@ export function PredictionPanel({ matchId, windowKey }: { matchId: string; windo
     </div>
     <div className="surface p-5 sm:p-8">
       <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Trophy size={20} className="text-flood-gold" /> Leaderboard</h2>
-      {error ? <p className="mt-4 text-sm text-amber-300">Leaderboard is temporarily unavailable.</p> : !windowData ? <p role="status" className="mt-4 text-slate-400">Loading leaderboard…</p> : leaders.length === 0
+      {leaderboardError ? <div className="mt-4 flex flex-wrap items-center gap-3">
+        <p role="alert" className="text-sm text-amber-300">Leaderboard is temporarily unavailable.</p>
+        <button type="button" className="btn-ghost" onClick={() => setLeaderboardRefresh(value => value + 1)}>Retry leaderboard</button>
+      </div> : !leaders ? <p role="status" className="mt-4 text-slate-400">Loading leaderboard…</p> : leaders.length === 0
         ? <p className="mt-4 text-sm text-slate-400">No predictions have been recorded for this match.</p>
         : <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm text-slate-300">
           <thead className="text-xs uppercase text-slate-400"><tr><th className="py-2">Rank</th><th>Fan</th><th>Points</th><th>Correct</th></tr></thead>

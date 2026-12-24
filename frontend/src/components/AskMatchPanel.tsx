@@ -46,7 +46,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
   };
   return <section className="surface p-5 sm:p-8" aria-label="Ask the Match">
     <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Sparkles size={20} className="text-pitch-400" /> Ask the Match</h2>
-    <p className="mt-2 text-sm text-slate-400">Ask about the current innings’ scorer, runs, wickets, overs or run rate.</p>
+    <p className="mt-2 text-sm text-slate-400">Ask for the top scorer, runs, wickets, overs or run rate in the current, first or second innings.</p>
     <p role="status" aria-live="polite" className={'mt-3 rounded-lg border px-3 py-2 text-xs ' + (rateLimited || statusFailed || providerStatus?.lastFailure ? 'border-amber-300/20 bg-amber-300/5 text-amber-200' : 'border-pitch-400/15 bg-pitch-400/5 text-slate-300')}>
       {statusMessage}
     </p>

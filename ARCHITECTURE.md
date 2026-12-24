@@ -35,13 +35,8 @@ flowchart TB
     AuthState[JWT session state]
     SPA --> AuthState
   end
-  subgraph Edge[Vercel]
-    Static[Static assets and app shell]
-    Proxy[Same-origin /api rewrite]
-    Static --> SPA
-  end
-  subgraph Render[Render region]
-    Spring[Spring Boot 3 · Java 21 · REST]
+  subgraph Render[Render web service]
+    Spring[Spring Boot 3 · Java 21 · REST and app shell]
     Ws[WebSocket handlers · delivery and chat]
     Sim[Always-live demo simulator]
     Jobs[Async commentary and innings-summary workers]
@@ -52,8 +47,8 @@ flowchart TB
   DB[(PostgreSQL · source of truth)]
   KV[(Redis-compatible Key Value · optional fanout/cache)]
   LLM[Configured AI provider · external dependency]
-  SPA -->|HTTPS| Proxy --> Spring
-  SPA <-->|WSS direct to Render| Ws
+  SPA <-->|HTTPS app shell and API| Spring
+  SPA <-->|Same-origin WSS| Ws
   Spring --> DB
   Sim --> DB
   Ws --> DB
@@ -63,7 +58,7 @@ flowchart TB
   Jobs --> DB
 ```
 
-Vercel serves the browser app and rewrites HTTP `/api/*` traffic to Render. Browser WebSockets connect directly to the Render host. Render runs the Spring service and provisions PostgreSQL; the Render Blueprint also describes a private Redis-compatible Key Value service. PostgreSQL remains authoritative if Redis is unavailable. The demo simulator is designed for one active simulator writer; match-row locking serializes concurrent writers.
+The Render image packages the React app inside Spring Boot. The submission origin serves the app shell, REST API, ball WebSocket and chat WebSocket. The previous Vercel origin redirects browser traffic to Render. Render provisions PostgreSQL and the Blueprint describes a private Redis-compatible Key Value service. PostgreSQL remains authoritative if Redis is unavailable. The demo simulator is designed for one active simulator writer, with a match-row lock to serialize concurrent delivery writes.
 
 ## 3. Backend layers and responsibilities
 
@@ -236,7 +231,7 @@ Signup does not accept a role and always creates `FAN`. The operator account is 
 
 ## 7. Predictions and leaderboard
 
-Prediction writes lock the match row before determining the active/upcoming over. A fan submits one bucket (`0-5`, `6-10`, `11+`) per match cycle, innings and over. Once that over begins, writes are rejected as locked. After the over is complete, stored deliveries determine actual total runs and the server awards 10 points for the exact bucket, 3 for an adjacent bucket and 0 otherwise. A database uniqueness constraint is the final duplicate guard. Leaderboard ranking is calculated from persisted prediction results; an empty prediction table returns an empty list.
+Prediction writes lock the match row before determining the active/upcoming over. A fan submits one bucket (`0-5`, `6-10`, `11+`) per match cycle, innings and over. Once that over begins, writes are rejected as locked. After the over is complete, stored deliveries determine actual total runs and the server awards 10 points for the exact bucket, 3 for an adjacent bucket and 0 otherwise. An over skipped by an innings ending early is settled as `VOID` and excluded from leaderboard totals. A database uniqueness constraint is the final duplicate guard.
 
 ## 8. Chat flow and moderation
 
@@ -268,7 +263,7 @@ The rate check uses PostgreSQL advisory locking and a sliding time window, so co
 
 **Commentary:** delivery commit and WebSocket publish do not wait for the AI provider. The same transaction queues a commentary job; a background worker claims bounded batches from PostgreSQL, sends only per-ball facts to the configured provider, validates returned style fields, and builds each line using server-held ball data. Job status, attempt count, lease and retry time persist. Provider `429`/timeouts can delay or exhaust jobs, so the dashboard can show pending/failed commentary while the scoreboard continues.
 
-**Ask the Match:** the backend classifies supported questions, calculates scorer/runs/wickets/overs/run-rate from stored ball records, and passes verified facts to the configured provider for phrasing. The model does not decide the statistics. Unsupported or unavailable facts are reported instead of fabricated. Provider errors can still make generated wording unavailable; the current code returns a labelled database-fact fallback.
+**Ask the Match:** the backend recognizes supported statistics and scopes the lookup to the indicated innings of the current cycle. With no innings specified it uses the latest delivery. The provider receives verified facts for phrasing. Future questions and unsupported scopes receive a refusal. Provider errors return a labelled database-fact answer when a requested statistic is available.
 
 **Innings summaries:** completion queues a persisted summary job with match/innings facts; a worker requests three highlights. This integration is also subject to provider quota and availability.
 
@@ -280,7 +275,7 @@ React pages cover home, match centre, match detail, auth and protected admin pan
 
 | Failure | Current behavior | What remains unavailable |
 |---|---|---|
-| AI-provider quota/rate limit (`429`) | Delivery writes and scoreboard continue; commentary jobs retry with backoff/attempt cap. Chat moderation uses its explicit-abuse fallback. | AI wording, commentary freshness and generated summaries may be delayed or absent. |
+| AI-provider quota/rate limit (`429`) | Delivery writes and scoreboard continue. A configured backup handles AI requests during primary quota cooldown. When quota is exhausted across configured providers, commentary uses score-based lines and chat uses its explicit-abuse filter. | AI wording and summaries depend on an available provider. |
 | Redis disconnect | PostgreSQL remains the durable source; periodic reconciliation replays deliveries to connected clients. | Cross-instance immediate wake-ups and shared Redis cache are degraded; fallback may add up to the reconciliation interval. |
 | Browser disconnect | Client reconnects with its last processed `seq` and the server replays later persisted rows. | No updates while offline; PWA only displays saved score data. |
 | PostgreSQL unavailable | Health may fail and durable delivery/prediction/chat operations cannot safely continue. | Writes and authoritative replay; Redis is not a substitute for PostgreSQL. |

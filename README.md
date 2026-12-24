@@ -8,9 +8,9 @@ The application has an always-live PostgreSQL demo match, JWT fan accounts, over
 
 The Vercel client is an installable PWA. After opening the demo match online, the service worker caches the app shell and public demo scorecard/snapshot. Offline navigation can show saved score data; chat, predictions, and live updates require a network.
 
-Live project links: [frontend](https://krickbuzz-live.vercel.app), [health endpoint](https://krickbuzz-live.vercel.app/api/health), [backend host](https://krickbuzz-api.onrender.com), and [GitHub repository](https://github.com/abhya2006/KRICKBUZZ-LIVE).
+The [Render deployment](https://krickbuzz-api.onrender.com) is the submission origin for the app, [health endpoint](https://krickbuzz-api.onrender.com/api/health) and WebSocket. The [GitHub repository](https://github.com/abhya2006/KRICKBUZZ-LIVE) contains the build and deployment configuration.
 
-### Latest live verification — 23 December 2026
+### Previous live verification — 23 December 2026
 
 | Check | Result |
 |---|---|
@@ -52,7 +52,13 @@ Open [Match Centre](http://localhost:5173/matches/demo). The backend is at [loca
 
 Set `ADMIN_EMAIL` and a private 12–72 character `ADMIN_PASSWORD` on the backend before its first start to create or promote the operator account. New signup accounts always receive FAN. Set a random `JWT_SECRET` of at least 32 bytes in deployments; Render's Blueprint generates it. Configure one AI provider at a time. For Gemini, set `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, and optionally `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`). For Groq, set `AI_PROVIDER=groq`, `AI_MODEL=openai/gpt-oss-20b`, and `GROQ_API_KEY`. For OpenAI, create a key at [OpenAI API keys](https://platform.openai.com/api-keys), enable API billing, then set `AI_PROVIDER=openai`, `AI_MODEL=gpt-6-luna`, and `OPENAI_API_KEY` in the backend environment. ChatGPT subscriptions and API billing are separate. Check current token prices at [OpenAI API pricing](https://platform.openai.com/pricing/). Keep every key secret. Providers can return HTTP 429. On 429, the API observes the provider retry/reset window, Ask the Match returns verified database facts, and commentary jobs persist clearly labeled score-based lines from actual delivery data. Those lines are not AI generated. If AI moderation is unavailable, a high-confidence local safety fallback blocks clear abuse while keeping ordinary chat available; it is not a substitute for AI moderation.
 
+For provider quota failover, set `AI_FALLBACK_PROVIDER` to a different supported provider, set `AI_FALLBACK_MODEL` to a compatible model available to that account and supply its API key. The backup handles AI requests when the primary has no key or reaches HTTP 429. At the 2.5-second simulation interval, a full day produces about 34,560 balls. Size provider quotas for batches of 10 deliveries plus Ask, moderation and innings summaries.
+
 The ADMIN match-control page can configure both teams' batting/bowling orders, pause the always-live demo generator and record manual deliveries (batter runs, extras and wickets). Manual deliveries use the same PostgreSQL transaction, sequence assignment, score calculation and WebSocket notification as generated deliveries. Pause automatic scoring before operating a manually scored match.
+
+### Test accounts
+
+For local FAN testing, sign up with `test-fan@example.test` and a password you choose, then log in with the same credentials. For local ADMIN testing, set `ADMIN_EMAIL=operator@example.test` and a private `ADMIN_PASSWORD` before starting the backend. Set `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` only in your local shell when verifying a disposable fan account on the public deployment.
 
 ## Builds and tests
 
@@ -90,7 +96,15 @@ docker compose --env-file .env.production -f compose.production.yml up -d --buil
 
 Open the configured HTTP_PORT, default 8080. Check /api/health and /api/matches/demo through the frontend. The backend is reachable through the frontend proxy. For an external host, configure a domain and TLS termination with your hosting provider. Store credentials in the provider's environment configuration. The included Compose setup has not been deployed to a public host.
 
-Vercel's frontend config proxies `/api` to the Render service named `krickbuzz-api` and connects WebSockets to that Render host. If the Render service was renamed, update `frontend/vercel.json` and the production WebSocket host in `frontend/src/api/deliveries.ts`.
+On Render, `Dockerfile.render` packages the React build into Spring Boot. Serve the match page, `/api` and `/ws` on that Render origin, and use the same origin in the submission and smoke check. The Vercel project redirects browser traffic to the Render app.
+
+Render retains existing web and Postgres compute plans when this Blueprint syncs. For the evaluation period through 31 January, check in the Render Dashboard that the web service runs continuously and the database is on a plan without the Free tier expiration. Upgrading an existing Free service or database requires a plan change in the dashboard. Configure AI keys in the service environment, then run the smoke test against the deployed origin. See [Render Free limits](https://render.com/docs/free) and [Blueprint plan settings](https://render.com/docs/blueprint-spec).
+
+## AI usage log
+
+| Date | Tool | Work |
+|---|---|---|
+| 24 Dec 2026 | OpenAI Codex | Compared the repository and deployment against the challenge brief, implemented fixes for the P0/P1 findings, and added regression checks. |
 
 ## Architecture
 

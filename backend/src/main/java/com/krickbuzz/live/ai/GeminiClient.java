@@ -22,6 +22,7 @@ public class GeminiClient {
     private final String key;
     private final String model;
     private final ObjectMapper json;
+    private final GeminiClient fallback;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private volatile Instant lastAttemptAt;
     private volatile Instant lastSuccessAt;
@@ -37,12 +38,15 @@ public class GeminiClient {
         this("gemini", key, model, json);
     }
 
-    public GeminiClient(@Value("${app.ai.provider:gemini}") String provider,
-                        @Value("${app.ai.api-key:}") String configuredKey,
-                        @Value("${app.ai.model:openai/gpt-oss-20b}") String configuredModel, ObjectMapper json) {
+    public GeminiClient(String provider, String configuredKey, String configuredModel, ObjectMapper json) {
+        this(provider, configuredKey, configuredModel, json, null);
+    }
+
+    GeminiClient(String provider, String configuredKey, String configuredModel, ObjectMapper json, GeminiClient fallback) {
         this.provider = provider.toLowerCase(java.util.Locale.ROOT);
         this.key = configuredKey;
         this.model = configuredModel; this.json = json;
+        this.fallback = fallback;
         if (!this.provider.equals("gemini") && !this.provider.equals("groq") && !this.provider.equals("openai"))
             throw new IllegalArgumentException("AI_PROVIDER must be gemini, groq, or openai");
         if (!model.matches("[a-zA-Z0-9._/-]+")) throw new IllegalArgumentException("Invalid AI model name");
@@ -55,9 +59,21 @@ public class GeminiClient {
                         @Value("${app.ai.gemini-key:}") String geminiKey,
                         @Value("${app.ai.model:openai/gpt-oss-20b}") String configuredModel,
                         @Value("${app.ai.gemini-model:gemini-3.5-flash-lite}") String geminiModel,
+                        @Value("${app.ai.fallback-provider:}") String fallbackProvider,
+                        @Value("${app.ai.fallback-model:}") String fallbackModel,
                         ObjectMapper json) {
         this(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey),
-                modelForProvider(provider, configuredModel, geminiModel), json);
+                modelForProvider(provider, configuredModel, geminiModel), json,
+                backup(provider, fallbackProvider, fallbackModel, openAiKey, groqKey, geminiKey, json));
+    }
+
+    private static GeminiClient backup(String primary, String provider, String model, String openAiKey,
+                                       String groqKey, String geminiKey, ObjectMapper json) {
+        if (provider.isBlank()) return null;
+        if (primary.equalsIgnoreCase(provider) || model.isBlank()) {
+            throw new IllegalArgumentException("AI_FALLBACK_PROVIDER must differ from AI_PROVIDER and have an AI_FALLBACK_MODEL");
+        }
+        return new GeminiClient(provider, keyForProvider(provider, openAiKey, groqKey, geminiKey), model, json);
     }
 
     static String modelForProvider(String provider, String configuredModel, String geminiModel) {
@@ -74,23 +90,54 @@ public class GeminiClient {
         };
     }
 
-    public boolean configured() { return key != null && !key.isBlank(); }
+    private boolean hasKey() { return key != null && !key.isBlank(); }
+
+    public boolean configured() { return hasKey() || fallbackConfigured(); }
+
+    private boolean fallbackConfigured() { return fallback != null && fallback.hasKey(); }
+
+    private GeminiClient activeProvider() {
+        if (fallbackConfigured() && (!hasKey() || (quotaExhausted() && !fallback.quotaExhausted()))) return fallback;
+        return this;
+    }
 
     public ProviderStatus status() {
-        return new ProviderStatus(provider, model, configured(), lastAttemptAt, lastSuccessAt, lastFailure,
+        var active = activeProvider();
+        return active.providerStatus();
+    }
+
+    private ProviderStatus providerStatus() {
+        return new ProviderStatus(provider, model, hasKey(), lastAttemptAt, lastSuccessAt, lastFailure,
                 retryAfterSeconds, requestsRemaining, tokensRemaining, requestsReset, tokensReset, rateLimitedUntil);
     }
 
-    public boolean rateLimited() { return rateLimitedUntil != null && rateLimitedUntil.isAfter(Instant.now()); }
+    public boolean rateLimited() { return activeProvider().quotaExhausted(); }
+
+    private boolean quotaExhausted() {
+        Instant until = rateLimitedUntil;
+        return until != null && until.isAfter(Instant.now());
+    }
 
     public Map<String, String> templates(String instruction, Map<String, String> facts) {
         return templates(instruction, facts, facts.keySet());
     }
 
     public Map<String, String> templates(String instruction, Map<String, String> facts, Set<String> fields) {
-        if (rateLimited()) throw new GeminiException(true, provider + " is temporarily rate limited", true);
+        var active = activeProvider();
+        try {
+            return active.requestTemplates(instruction, facts, fields);
+        } catch (GeminiException ex) {
+            if (active == this && ex.rateLimited() && fallbackConfigured() && !fallback.quotaExhausted()) {
+                return fallback.requestTemplates(instruction, facts, fields);
+            }
+            throw ex;
+        }
+    }
+
+    Map<String, String> requestTemplates(String instruction, Map<String, String> facts, Set<String> fields) {
+        if (quotaExhausted()) throw new GeminiException(true, provider + " is temporarily rate limited", true);
         lastAttemptAt = Instant.now();
-        if (!configured()) {
+        if (!hasKey()) {
             lastFailure = "Provider key is not configured";
             throw new GeminiException(false, provider + " is not configured");
         }
@@ -147,7 +194,7 @@ public class GeminiClient {
             String responseText;
             if (provider.equals("groq") || provider.equals("openai")) {
                 responseText = root.path("choices").path(0).path("message").path("content").asText("");
-                if (responseText.isBlank()) throw new GeminiException(true, "Groq returned an empty response");
+                if (responseText.isBlank()) throw new GeminiException(true, provider + " returned an empty response");
             } else {
                 JsonNode candidate = root.path("candidates").path(0);
                 if (candidate.isMissingNode() || !"STOP".equals(candidate.path("finishReason").asText()))

@@ -2,6 +2,7 @@ package com.krickbuzz.live.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krickbuzz.live.auth.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,8 +27,12 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/ai/status").permitAll()
-                        .requestMatchers("/api/health", "/api/auth/**", "/api/matches/*/ask", "/ws/**", "/", "/assets/**", "/live.*", "/match-centre", "/matches/**", "/login", "/signup").permitAll()
+                        .requestMatchers("/api/health", "/api/auth/**", "/api/matches/*/ask", "/ws/**").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/", "/index.html", "/assets/**",
+                                "/sw.js", "/manifest.webmanifest", "/icons/**", "/live.*", "/match-centre",
+                                "/matches/**", "/login", "/signup", "/admin").permitAll()
                         .requestMatchers("/api/admin/**", "/api/matches/*/simulate").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/**").permitAll()
                         .anyRequest().authenticated())

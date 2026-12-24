@@ -17,7 +17,6 @@ import com.krickbuzz.live.repository.MatchRepository;
 import com.krickbuzz.live.repository.PredictionRepository;
 import com.krickbuzz.live.repository.UserRepository;
 import com.krickbuzz.live.service.DeliveryService;
-import com.krickbuzz.live.service.ChatPersistenceService;
 import com.krickbuzz.live.service.SimulatorControlService;
 import com.krickbuzz.live.service.PlayerRoster;
 import org.junit.jupiter.api.Test;
@@ -57,7 +56,6 @@ class DeliveryStreamIntegrationTest {
     @Autowired MatchRepository matches;
     @Autowired PredictionRepository predictions;
     @Autowired UserRepository users;
-    @Autowired ChatPersistenceService chatPersistence;
     @Autowired MatchFactsService matchFacts;
     @Autowired CommentaryStore commentary;
     @Autowired SimulatorControlService simulatorControl;
@@ -180,12 +178,17 @@ class DeliveryStreamIntegrationTest {
                     assertEquals(0, chatOne.take(1).get(0).size());
                     assertEquals(0, chatTwo.take(1).get(0).size());
                     long chatStarted = System.nanoTime();
-                    chatPersistence.persist(fan, match, "Great over");
+                    URI postChat = URI.create("http://127.0.0.1:" + port + "/api/matches/demo/chat");
+                    String fanToken = jwtTokens.issue(fan);
+                    assertEquals(201, postChat(client, postChat, fanToken, "Great over"));
                     assertEquals("Great over", chatOne.take(1).get(0).get(0).path("content").asText());
                     assertEquals("Great over", chatTwo.take(1).get(0).get(0).path("content").asText());
                     long chatLatencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - chatStarted);
-                    System.out.printf("Chat commit-to-two-client delivery: %dms%n", chatLatencyMs);
-                    assertTrue(chatLatencyMs <= 1000, "Committed chat must reach connected clients within 1s");
+                    System.out.printf("Chat POST-to-two-client delivery: %dms%n", chatLatencyMs);
+                    assertTrue(chatLatencyMs <= 1000, "Chat must reach connected clients within 1s");
+                    assertEquals(422, postChat(client, postChat, fanToken, "you are an idiot"));
+                    for (int i = 0; i < 3; i++) assertEquals(201, postChat(client, postChat, fanToken, "Great innings " + i));
+                    assertEquals(429, postChat(client, postChat, fanToken, "One more delivery"));
                 } finally {
                     chatA.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
                     chatB.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
@@ -200,12 +203,43 @@ class DeliveryStreamIntegrationTest {
                 assertEquals("1.0", manual.overs());
                 assertEquals(26, manual.inningsRuns());
                 assertEquals(6, manual.legalBalls());
+                verifyEarlyInningsEnd(fan, match);
                 assertTrue(simulatorControl.setAutomaticEnabled(match.getId(), true));
             } finally { c.sendClose(WebSocket.NORMAL_CLOSURE, "done").join(); }
         } finally {
             a.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
             if (!b.isOutputClosed()) b.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
         }
+    }
+
+    private int postChat(HttpClient client, URI uri, String token, String text) throws Exception {
+        return client.send(HttpRequest.newBuilder(uri).header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(java.util.Map.of("text", text)))).build(),
+                HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    private void verifyEarlyInningsEnd(User fan, com.krickbuzz.live.entity.Match match) {
+        var wicket = new DeliveryOutcome(0, 1, ExtraType.WIDE, DismissalType.STUMPED);
+        var scored = deliveries.recordManualDemo(wicket, null);
+        assertEquals(2, scored.overNumber());
+        var skipped = prediction(fan, match);
+        skipped.setOverNumber(3);
+        skipped = predictions.saveAndFlush(skipped);
+
+        int remaining = 10 - scored.inningsWickets();
+        for (int i = 0; i < remaining; i++) deliveries.recordManualDemo(wicket, null);
+
+        var resolved = predictions.findById(skipped.getId()).orElseThrow();
+        assertEquals(com.krickbuzz.live.entity.PredictionStatus.VOID, resolved.getStatus());
+        assertEquals(0, resolved.getPointsAwarded());
+        assertNotNull(resolved.getResolvedAt());
+
+        var chase = deliveries.recordManualDemo(new DeliveryOutcome(0, 0, null, null), null);
+        assertEquals(2, chase.innings());
+        var firstInnings = matchFacts.verified(match.getId(), "How many runs were scored in innings 1?");
+        assertEquals(1, firstInnings.innings());
+        assertEquals(String.valueOf(scored.inningsRuns() + remaining), firstInnings.values().get("RUNS"));
     }
 
     private void benchmarkFiftyClients(HttpClient client, long cursor) throws Exception {

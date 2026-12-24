@@ -27,8 +27,21 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/krickbuzz
       DB_USERNAME: krickbuzz
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_TTL: ${JWT_TTL:-PT2H}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Match Admin}
+      AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      AI_MODEL: ${AI_MODEL:-openai/gpt-oss-20b}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_FALLBACK_PROVIDER: ${AI_FALLBACK_PROVIDER:-}
+      AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-}
+      SIMULATOR_ENABLED: ${SIMULATOR_ENABLED:-true}
+      ML_TRAINING_TOKEN: ${ML_TRAINING_TOKEN:-}
       REDIS_ENABLED: "true"
       REDIS_URL: redis://redis:6379
     depends_on:

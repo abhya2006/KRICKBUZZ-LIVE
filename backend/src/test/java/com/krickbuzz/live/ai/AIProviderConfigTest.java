@@ -3,6 +3,9 @@ package com.krickbuzz.live.ai;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,5 +33,31 @@ class AIProviderConfigTest {
         assertEquals("gemini-3.5-flash-lite", GeminiClient.modelForProvider("gemini", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"));
         assertEquals("custom-gemini-model", GeminiClient.modelForProvider("gemini", "custom-gemini-model", "gemini-3.5-flash-lite"));
         assertEquals("openai/gpt-oss-20b", GeminiClient.modelForProvider("groq", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"));
+    }
+
+    @Test
+    void quotaFailurePassesTheSameFactsAndFieldsToTheConfiguredBackup() {
+        var json = new ObjectMapper();
+        var facts = Map.of("RUNS", "42");
+        var fields = Set.of("RUNS");
+        var fallback = new GeminiClient("gemini", "test-key", "backup-model", json) {
+            @Override Map<String, String> requestTemplates(String instruction, Map<String, String> suppliedFacts,
+                                                            Set<String> suppliedFields) {
+                assertEquals("Use stored facts", instruction);
+                assertEquals(facts, suppliedFacts);
+                assertEquals(fields, suppliedFields);
+                return Map.of("RUNS", "The runs are {VALUE}.");
+            }
+        };
+        var primary = new GeminiClient("groq", "test-key", "primary-model", json, fallback) {
+            @Override Map<String, String> requestTemplates(String instruction, Map<String, String> suppliedFacts,
+                                                            Set<String> suppliedFields) {
+                throw new GeminiException(true, "Provider returned HTTP 429", true);
+            }
+        };
+        assertEquals(Map.of("RUNS", "The runs are {VALUE}."), primary.templates("Use stored facts", facts, fields));
+        var withoutPrimaryKey = new GeminiClient("groq", "", "primary-model", json, fallback);
+        assertEquals("gemini", withoutPrimaryKey.status().provider());
+        assertTrue(withoutPrimaryKey.configured());
     }
 }

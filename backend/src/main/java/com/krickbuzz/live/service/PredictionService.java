@@ -49,11 +49,15 @@ public class PredictionService {
             var target = new PredictionWindow.Over(prediction.getCycleNumber(), prediction.getInningsNumber(), prediction.getOverNumber());
             if (compare(target, nextOver) >= 0) continue;
             Long runs = balls.sumOverRuns(matchId, target.cycle(), target.innings(), target.over());
-            if (runs == null) continue;
-            OverBucket bucket = OverBucket.valueOf(prediction.getPredictionValue());
-            int points = bucket.pointsFor(runs);
-            prediction.setPointsAwarded(points);
-            prediction.setStatus(points == 10 ? PredictionStatus.WON : PredictionStatus.LOST);
+            if (runs == null) {
+                prediction.setPointsAwarded(0);
+                prediction.setStatus(PredictionStatus.VOID);
+            } else {
+                OverBucket bucket = OverBucket.valueOf(prediction.getPredictionValue());
+                int points = bucket.pointsFor(runs);
+                prediction.setPointsAwarded(points);
+                prediction.setStatus(points == 10 ? PredictionStatus.WON : PredictionStatus.LOST);
+            }
             prediction.setResolvedAt(Instant.now());
         }
     }
@@ -66,7 +70,7 @@ public class PredictionService {
 
     @Transactional(readOnly = true)
     public List<LeaderboardEntry> leaderboard(UUID matchId) {
-        var rows = predictions.leaderboard(matchId, PredictionType.OVER_RUNS, PredictionStatus.WON);
+        var rows = predictions.leaderboard(matchId, PredictionType.OVER_RUNS, PredictionStatus.WON, PredictionStatus.VOID);
         rows.sort(Comparator.comparingLong((PredictionRepository.LeaderboardRow row) -> row.getPoints()).reversed()
                 .thenComparing(PredictionRepository.LeaderboardRow::getUsername));
         List<LeaderboardEntry> result = new ArrayList<>();
