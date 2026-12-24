@@ -24,6 +24,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
   const [providerStatus, setProviderStatus] = useState<AiProviderStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState<'en-IN' | 'hi-IN'>('hi-IN');
   const [voiceSupported] = useState(() => typeof window !== 'undefined' && Boolean((window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition));
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   useEffect(() => {
@@ -64,7 +65,7 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
     if (!SpeechRecognition) { setError('Voice input is not supported by this browser. You can type your question instead.'); return; }
     const instance = new SpeechRecognition();
     recognition.current = instance;
-    instance.lang = 'en-IN';
+    instance.lang = voiceLanguage;
     instance.continuous = false;
     instance.interimResults = false;
     instance.onresult = (event) => {
@@ -98,7 +99,13 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
           {listening ? <MicOff size={18} /> : <Mic size={18} />}
         </button>
       </div>
-      <p role="status" aria-live="polite" className="text-xs text-slate-500">{listening ? 'Listening… speak your question now.' : voiceSupported ? 'Tap the microphone to dictate, then review and ask.' : 'Voice input is unavailable in this browser; you can type your question.'}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" aria-live="polite" className="text-xs text-slate-500">{listening ? 'Listening… speak your question now.' : voiceSupported ? 'Tap the microphone to dictate, review the transcript, then ask.' : 'Voice input is unavailable in this browser; you can type your question.'}</p>
+        {voiceSupported && <div className="flex gap-1" aria-label="Voice recognition language">
+          <button type="button" aria-pressed={voiceLanguage === 'hi-IN'} onClick={() => setVoiceLanguage('hi-IN')} className={'rounded-md px-2 py-1 text-xs ' + (voiceLanguage === 'hi-IN' ? 'bg-pitch-400/15 text-pitch-200' : 'text-slate-500 hover:text-slate-200')}>हिंदी / Hinglish</button>
+          <button type="button" aria-pressed={voiceLanguage === 'en-IN'} onClick={() => setVoiceLanguage('en-IN')} className={'rounded-md px-2 py-1 text-xs ' + (voiceLanguage === 'en-IN' ? 'bg-pitch-400/15 text-pitch-200' : 'text-slate-500 hover:text-slate-200')}>English</button>
+        </div>}
+      </div>
       <div className="flex flex-wrap gap-2" aria-label="Example questions">
         {prompts.map(prompt => <button type="button" key={prompt} onClick={() => setQuestion(prompt)} className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-slate-300 transition hover:border-pitch-400/40 hover:text-white">{prompt}</button>)}
       </div>
