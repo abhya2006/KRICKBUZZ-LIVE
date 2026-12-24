@@ -1,16 +1,16 @@
 # Competitive Audit — KRICKBUZZ LIVE
 
-Audit basis: local repository at commit `99a4f8d` plus uncommitted local verification fixes on 24 December 2026. Findings distinguish code/test evidence from the public deployment. No production writes were performed.
+Audit basis: repository at `c375bad` and read-only production checks on 24 December 2026. Findings distinguish code/test evidence from the public deployment. No production writes were performed.
 
 ## Critical issues
 
-### Public 50-client latency is not yet reliably measured
+### Public latency passed one run; repeatability and larger scale remain open
 
-- **Evidence:** one read-only run reported 9,294 ms, but a subsequent run found the local client clock behind the server clock. That makes the old absolute-lag measurement unreliable. The subsequent run's initial app/health/scorecard checks passed and reconnect replay passed. No valid public 50-client latency result is available yet.
+- **Evidence:** the latest read-only public run delivered four consecutive balls to all 50 clients with a maximum server-adjusted lag of 390 ms and a maximum first-to-last spread of 126 ms. An earlier post-deploy run measured 403 ms / 225 ms. The public 50-client check passed in these runs; this does not prove every future run or larger client counts.
 - **Affected code:** `backend/src/main/java/com/krickbuzz/live/stream/DeliverySocketHandler.java` (`dispatch`, `reconcile`, `dispatchThrough`, `send`); deployment sizing in `render.yaml`.
 - **Reproduction:** from `frontend`, run `npm run test:live` against the submitted URL after the deployment is warm. The script checks four consecutive deliveries across 50 sockets.
-- **Recommended fix:** deploy the health clock header and calibrated smoke script in this revision, then measure Render CPU, database pool saturation and delivery timestamps in the same run. The local integration test measured 108 ms p95 but cannot prove the public deployment meets the limit.
-- **Verification:** require the public 50-client smoke check to pass with each server-adjusted arrival lag and first-to-last client spread <= 1,000 ms and no timed-out health/scorecard requests.
+- **Recommended fix:** continue repeatable checks under normal and busy production conditions. Add deployed CPU and database pool measurements before making larger-scale claims.
+- **Verification:** require each ball's server-adjusted arrival lag and first-to-last client spread <= 1,000 ms in repeatable runs.
 
 The updated local load harness has measured 50 clients at 77 ms max and 100 clients at 658 ms max in warm runs. One later 250-client local run reached 1,540 ms max and failed; one 500-client local run reached 686 ms max. A separate first 50-client run immediately after startup reached 1,436 ms max. These variable local runs are not a production guarantee; 250-client behavior remains a known capacity concern.
 
@@ -26,7 +26,7 @@ The updated local load harness has measured 50 clients at 77 ms max and 100 clie
 
 ### Authenticated public write flows were not run
 
-- **Evidence:** the latest public smoke check skipped fan login because disposable `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` were not supplied. No production prediction or chat write was attempted.
+- **Evidence:** the latest public smoke check skipped fan login because disposable `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` were not supplied. No production prediction or chat write was attempted. CI's disposable PostgreSQL/Redis integration test verifies signup, login, invalid-password rejection, role-injection rejection, FAN denial from ADMIN routes, prediction uniqueness/scoring and chat persistence/moderation/rate-limit/broadcast.
 - **Affected code:** `frontend/scripts/live-smoke-check.mjs` (conditional authenticated flow), `backend/src/main/java/com/krickbuzz/live/controller/AuthController.java`, `PredictionController.java`, and `ChatController.java`.
 - **Reproduction:** run the read-only live script with a disposable FAN account; use `LIVE_ALLOW_WRITES=true` only if leaving a labelled chat message and one prediction in production is acceptable.
 - **Recommended fix:** configure a disposable FAN test account and run the authenticated read-only checks. Use the local PostgreSQL integration test for write/broadcast checks unless production writes are explicitly approved.
@@ -47,6 +47,13 @@ The updated local load harness has measured 50 clients at 77 ms max and 100 clie
 - **Affected code:** `backend/src/main/resources/application.yml` (`app.ai.commentary-batch-delay`), `CommentaryWorker.java`, and `frontend/src/components/LiveScoreboard.tsx`.
 - **Recommended fix:** monitor queue age and provider latency, set provider quotas, and keep score delivery independent of AI.
 - **Verification:** measure persisted ball-to-commentary latency at a real provider and verify scoreboard p95 independently.
+
+### Production Redis cross-instance delivery is not verified
+
+- **Evidence:** Redis Pub/Sub is implemented and included in `render.yaml`; CI exercises the integration suite with Redis. The public smoke test does not expose a Redis-connected health signal, and earlier deployment logs reported Redis connection failures. The local 50-client result is single-instance evidence.
+- **Affected code:** `backend/src/main/java/com/krickbuzz/live/stream/RedisDeliveryBus.java`, `RedisListenerStarter.java`, `DeliverySignalPublisher.java`, and `render.yaml`.
+- **Recommended fix:** expose sanitized Redis listener readiness and run a two-instance test with clients split across both instances. Keep PostgreSQL replay enabled as the recovery path.
+- **Verification:** publish one committed delivery through instance A; prove clients on A and B each get it once and in order, then reconnect and verify replay.
 
 ### Integration suite is conditional in a plain local Maven run
 
@@ -83,10 +90,12 @@ npm run test:live
 ```
 
 - Passed: production build, PWA checks (3/3), and npm high-severity audit (0 findings).
-- Public live smoke: initial request timeouts occurred in one run; the next run passed health/data reads and reconnect replay. The prior reported 9,294 ms is invalidated by client/server clock skew. Public 50-client latency is therefore **unverified**, authenticated checks skipped without credentials, and AI status warned that Groq was rate-limited.
+- Latest public live smoke: health, demo match/scorecard, replay, Ask contract/refusal, prediction/leaderboard/chat reads, unauthenticated ADMIN rejection, 50-client delivery and reconnect replay passed. Four consecutive balls reached all 50 clients with maximum server-adjusted lag **390 ms** and maximum first-to-last spread **126 ms**. FAN login remains skipped without disposable credentials. AI status returned configured Groq with HTTP 429, zero remaining requests and no recorded successful request; Ask explicitly returned verified facts with AI wording unavailable.
+- Vercel checks: `/matches/demo` returned the React shell, its JS bundle returned HTTP 200 with generic player art and haptics code, and Vercel `/api/health` rewrote to Render and returned `{"status":"ok"}`.
+- The current CI run passed backend unit and PostgreSQL/Redis integration tests, frontend dependency audit, TypeScript/production build and PWA checks. The Maven CVE step emits a notice and skips the scan when `NVD_API_KEY` is not configured.
 
 The GitHub workflow runs a Maven dependency CVE scan only when the repository secret `NVD_API_KEY` is configured. Without that secret it emits an explicit notice and skips the Maven scan; `npm audit` still runs on every CI verification.
 
 ## Deployment reliability
 
-`docker compose up -d postgres redis` was verified after using a non-conflicting host PostgreSQL port. The existing Docker Compose file previously required the Grafana password during interpolation even when only PostgreSQL was requested; it now defers that check to starting the Grafana profile. Production deployment reliability remains conditional on the public live latency test and provider credentials.
+`docker compose up -d postgres redis` was verified after using non-conflicting host ports. Production is serving the Vercel frontend and Render API, and the public 50-client latency check passed in the latest run. Real AI wording remains blocked by the provider's current 429 quota state; production cross-instance Redis readiness remains unverified.
