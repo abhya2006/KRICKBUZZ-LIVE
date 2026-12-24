@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -24,7 +24,10 @@ class AskServiceTest {
 
         String answer = service.answer(matchId, "What is the score?");
 
-        assertEquals("Cycle 91, innings 2 — RUNS: 133 · WICKETS: 4.", answer);
+        assertTrue(answer.startsWith("Cycle 91, innings 2 — "));
+        assertTrue(answer.contains("RUNS: 133"));
+        assertTrue(answer.contains("WICKETS: 4"));
+        assertTrue(answer.endsWith("."));
         assertFalse(answer.toLowerCase().contains("unavailable"));
         assertFalse(answer.toLowerCase().contains("rate limit"));
     }

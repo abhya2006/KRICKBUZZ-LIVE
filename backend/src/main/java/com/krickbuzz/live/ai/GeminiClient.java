@@ -260,6 +260,7 @@ public class GeminiClient {
                             .map(GeminiClient::parseRetryAfter).orElse(0L);
                     long requestsResetSeconds = parseReset(requestsReset);
                     long seconds = Math.max(retryAfter, requestsResetSeconds);
+                    if (isDailyFreeModelLimit(response.body())) seconds = Math.max(seconds, Duration.ofHours(24).toSeconds());
                     rateLimitedUntil = Instant.now().plusSeconds(Math.max(30, Math.min(seconds, 86_400)));
                 } else if (response.statusCode() >= 500) {
                     rateLimitedUntil = Instant.now().plusSeconds(30);
@@ -328,5 +329,9 @@ public class GeminiClient {
             total += amount * switch (matcher.group(2)) { case "h" -> 3600; case "m" -> 60; default -> 1; };
         }
         return total == 0 ? 300L : total;
+    }
+
+    private static boolean isDailyFreeModelLimit(String responseBody) {
+        return responseBody != null && responseBody.toLowerCase(java.util.Locale.ROOT).contains("free-models-per-day");
     }
 }

@@ -22,6 +22,8 @@ public class CommentaryWorker {
     private final ExecutorService workers = Executors.newSingleThreadExecutor();
     private final AtomicBoolean busy = new AtomicBoolean();
     private final AtomicBoolean prioritizeNewest = new AtomicBoolean(true);
+    private final AtomicBoolean missingProviderLogged = new AtomicBoolean();
+    private final AtomicBoolean fallbackModeLogged = new AtomicBoolean();
 
     public CommentaryWorker(CommentaryStore store, GeminiClient gemini) { this.store = store; this.gemini = gemini; }
 
@@ -29,7 +31,7 @@ public class CommentaryWorker {
     // background executor, so provider latency never blocks score persistence or WS fanout.
     @Scheduled(fixedDelayString = "${app.ai.commentary-batch-delay:1000}")
     public void tick() {
-        if (!gemini.configured() || !busy.compareAndSet(false, true)) return;
+        if (!busy.compareAndSet(false, true)) return;
         boolean newest = prioritizeNewest.getAndSet(!prioritizeNewest.get());
         workers.submit(() -> processBatch(newest));
     }
@@ -39,6 +41,19 @@ public class CommentaryWorker {
         try {
             jobs = store.claimBatch(newest, BATCH_SIZE);
             if (jobs.isEmpty()) return;
+            if (!gemini.configured() || gemini.rateLimited()) {
+                boolean configured = gemini.configured();
+                AtomicBoolean logged = configured ? fallbackModeLogged : missingProviderLogged;
+                if (logged.compareAndSet(false, true)) {
+                    log.warn(configured
+                            ? "AI provider is rate-limited; persisting verified-data commentary until it recovers"
+                            : "No AI provider is configured; persisting verified-data commentary until one is available");
+                }
+                persistFallback(jobs);
+                return;
+            }
+            missingProviderLogged.set(false);
+            fallbackModeLogged.set(false);
             Map<String, String> verifiedFacts = new LinkedHashMap<>();
             Set<String> outputFields = new LinkedHashSet<>();
             for (int i = 0; i < jobs.size(); i++) {
@@ -62,8 +77,9 @@ public class CommentaryWorker {
             }
         } catch (GeminiException ex) {
             if (ex.rateLimited()) {
-                log.warn("AI commentary quota reached; saving verified-data fallback for {} balls", jobs.size());
-                jobs.forEach(job -> store.completeFallback(job, CommentaryTemplate.renderFallback(job.facts())));
+                if (fallbackModeLogged.compareAndSet(false, true))
+                    log.warn("AI provider is rate-limited; persisting verified-data commentary until it recovers");
+                persistFallback(jobs);
             } else {
                 log.warn("Commentary batch generation failed for {} balls: {}", jobs.size(), ex.getMessage());
                 jobs.forEach(store::failed);
@@ -74,6 +90,10 @@ public class CommentaryWorker {
         } finally {
             busy.set(false);
         }
+    }
+
+    private void persistFallback(List<CommentaryStore.Job> jobs) {
+        jobs.forEach(job -> store.completeFallback(job, CommentaryTemplate.renderFallback(job.facts())));
     }
 
     @PreDestroy
