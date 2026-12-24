@@ -32,6 +32,12 @@ public class User extends BaseEntity {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    @Column(name = "auth_provider", nullable = false, length = 20)
+    private String authProvider = "LOCAL";
+
+    @Column(name = "provider_subject", length = 255)
+    private String providerSubject;
+
     public String getUsername() {
         return username;
     }
@@ -79,4 +85,9 @@ public class User extends BaseEntity {
     public void setAvatarUrl(String avatarUrl) {
         this.avatarUrl = avatarUrl;
     }
+
+    public String getAuthProvider() { return authProvider; }
+    public void setAuthProvider(String authProvider) { this.authProvider = authProvider; }
+    public String getProviderSubject() { return providerSubject; }
+    public void setProviderSubject(String providerSubject) { this.providerSubject = providerSubject; }
 }

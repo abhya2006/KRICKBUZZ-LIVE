@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { AuthLink, AuthShell } from '../components/AuthShell';
 import { apiFetch } from '../api/client';
 import { useAuth, type AuthResponse } from '../auth/AuthContext';
+import { AuthDivider, GoogleSignInButton } from '../components/GoogleSignInButton';
 
 export function Signup() {
   const [name, setName] = useState('');
@@ -54,5 +55,7 @@ export function Signup() {
       <p className="rounded-xl border border-pitch-400/15 bg-pitch-400/5 p-3 text-xs leading-relaxed text-slate-300">Your account is created securely as a <strong className="text-pitch-300">Fan</strong>. Your password is encrypted before it is stored.</p>
       <button type="submit" className="btn-primary w-full !py-3.5 !text-base" disabled={busy}>{busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-night-950/30 border-t-night-950" aria-hidden="true" />Creating account…</> : 'Create your fan account'}</button>
     </form>
+    <AuthDivider />
+    <GoogleSignInButton />
   </AuthShell>;
 }

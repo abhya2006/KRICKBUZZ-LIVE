@@ -23,6 +23,14 @@ export default defineConfig(({ mode }) => {
           ws: true,
           changeOrigin: false,
         },
+        '/oauth2': {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
+        '/login/oauth2': {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
       },
     },
     preview: {

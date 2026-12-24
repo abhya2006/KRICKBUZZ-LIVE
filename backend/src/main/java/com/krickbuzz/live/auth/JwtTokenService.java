@@ -47,6 +47,8 @@ public class JwtTokenService {
 
     public AuthPrincipal verify(String token) {
         try {
+            if (token == null || token.isBlank() || token.length() > 8192)
+                throw new IllegalArgumentException("Invalid token size");
             String[] parts = token.split("\\.", -1);
             if (parts.length != 3) throw new IllegalArgumentException("Invalid token");
             String signingInput = parts[0] + "." + parts[1];
@@ -54,8 +56,15 @@ public class JwtTokenService {
                 throw new IllegalArgumentException("Invalid signature");
             var header = json.readTree(DECODER.decode(parts[0]));
             var claims = json.readTree(DECODER.decode(parts[1]));
+            if (header == null || claims == null || !header.isObject() || !claims.isObject())
+                throw new IllegalArgumentException("Invalid token claims");
+            long issuedAt = claims.path("iat").asLong(0);
             long expires = claims.path("exp").asLong(0);
-            if (!"HS256".equals(header.path("alg").asText()) || expires <= Instant.now().getEpochSecond())
+            long now = Instant.now().getEpochSecond();
+            if (!"HS256".equals(header.path("alg").asText()) || issuedAt <= 0 || issuedAt > now + 60
+                    || expires <= now || expires <= issuedAt || expires - issuedAt > Duration.ofDays(1).toSeconds()
+                    || claims.path("sub").asText().isBlank() || claims.path("email").asText().isBlank()
+                    || claims.path("name").asText().isBlank())
                 throw new IllegalArgumentException("Expired or unsupported token");
             UUID userId = UUID.fromString(claims.path("sub").asText());
             Role role = Role.valueOf(claims.path("role").asText());

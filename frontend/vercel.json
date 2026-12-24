@@ -1,8 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/oauth2/:path*", "destination": "https://krickbuzz-api.onrender.com/oauth2/:path*" },
+    { "source": "/login/oauth2/:path*", "destination": "https://krickbuzz-api.onrender.com/login/oauth2/:path*" },
     { "source": "/api/:path*", "destination": "https://krickbuzz-api.onrender.com/api/:path*" },
+    { "source": "/ws", "destination": "https://krickbuzz-api.onrender.com/ws" },
+    { "source": "/ws/:path*", "destination": "https://krickbuzz-api.onrender.com/ws/:path*" },
     { "source": "/live.html", "destination": "https://krickbuzz-api.onrender.com/live.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/live.css", "destination": "https://krickbuzz-api.onrender.com/live.css" },
+    { "source": "/live.js", "destination": "https://krickbuzz-api.onrender.com/live.js" },
+    { "source": "/:path*", "destination": "/index.html" }
   ]
 }

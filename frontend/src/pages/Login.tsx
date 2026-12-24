@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthLink, AuthShell } from '../components/AuthShell';
 import { apiFetch } from '../api/client';
 import { useAuth, type AuthResponse } from '../auth/AuthContext';
+import { AuthDivider, GoogleSignInButton } from '../components/GoogleSignInButton';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -15,6 +16,25 @@ export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from;
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const token = params.get('access_token');
+    if (!token) {
+      if (new URLSearchParams(location.search).has('oauth_error')) setError('Google sign-in could not be completed. Try again or use email and password.');
+      return;
+    }
+    // Remove the short-lived URL fragment before making any network requests.
+    window.history.replaceState(null, '', `${location.pathname}${location.search}`);
+    setBusy(true);
+    apiFetch<AuthResponse['user']>('/auth/me', { headers: { Authorization: `Bearer ${token}` } })
+      .then(user => {
+        signIn({ token, user });
+        navigate(user.role === 'ADMIN' ? (from ?? '/admin') : (from ?? '/matches/demo'), { replace: true });
+      })
+      .catch(reason => setError(reason instanceof Error ? reason.message : 'Google sign-in failed. Please try again.'))
+      .finally(() => setBusy(false));
+  }, [from, location.pathname, location.search, navigate, signIn]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError('');
@@ -42,5 +62,7 @@ export function Login() {
       {error && <p role="alert" aria-live="polite" className="rounded-xl border border-red-400/25 bg-red-400/10 p-3 text-sm text-red-200">{error}</p>}
       <button type="submit" className="btn-primary w-full !py-3.5 !text-base" disabled={busy}>{busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-night-950/30 border-t-night-950" aria-hidden="true" />Signing in…</> : 'Log in to your account'}</button>
     </form>
+    <AuthDivider />
+    <GoogleSignInButton />
   </AuthShell>;
 }
