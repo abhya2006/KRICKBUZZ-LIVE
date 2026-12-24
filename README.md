@@ -135,7 +135,7 @@ The simulator runs one demo match in repeated two-innings cycles. The deployment
 2. **Auth and admin:** signup/login return a JWT. Signup always creates `FAN`; the operator account comes from backend-only `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The backend enforces ADMIN roles for match control and manual delivery routes.
 3. **Prediction:** a signed-in fan sends `{innings, over, bucket}`. The server locks the match row, rejects a closed over or duplicate, and scores from stored deliveries when the over is complete.
 4. **Chat:** a signed-in fan sends `{text}`. The API applies length/empty validation, a sliding five-per-ten-second rate limit and moderation before persistence; accepted messages wake `/ws/chat` subscribers.
-5. **AI:** commentary work is queued after the delivery transaction and cannot block score fanout. Ask the Match calculates facts from PostgreSQL before requesting wording. If the configured provider is rate-limited, verified-data fallback wording is labelled and does not count as AI output.
+5. **AI:** commentary work is queued after the delivery transaction and cannot block score fanout. Ask the Match calculates facts from PostgreSQL before requesting wording. If configured providers are unavailable, it returns a concise answer from verified match facts without presenting it as AI-generated wording.
 
 Full route, response and authorization details live in [docs/API.md](docs/API.md). The live check is documented in [docs/LIVE_SMOKE_CHECK.md](docs/LIVE_SMOKE_CHECK.md).
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Mic, MicOff, Sparkles } from 'lucide-react';
-import { askMatch, getAiProviderStatus, type AiProviderStatus } from '../api/ai';
+import { askMatch } from '../api/ai';
 import { ApiError } from '../api/client';
 
 type SpeechResultEvent = { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> };
@@ -21,35 +21,11 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [providerStatus, setProviderStatus] = useState<AiProviderStatus | null>(null);
-  const [statusFailed, setStatusFailed] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceLanguage, setVoiceLanguage] = useState<'en-IN' | 'hi-IN'>('hi-IN');
   const [voiceSupported] = useState(() => typeof window !== 'undefined' && Boolean((window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition));
   const recognition = useRef<SpeechRecognitionLike | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    const refresh = async () => {
-      try {
-        setProviderStatus(await getAiProviderStatus(controller.signal));
-        setStatusFailed(false);
-      } catch {
-        if (!controller.signal.aborted) setStatusFailed(true);
-      }
-    };
-    void refresh();
-    return () => controller.abort();
-  }, []);
   useEffect(() => () => recognition.current?.stop(), []);
-
-  const limitedUntil = providerStatus?.rateLimitedUntil ? new Date(providerStatus.rateLimitedUntil) : null;
-  const rateLimited = Boolean(limitedUntil && !Number.isNaN(limitedUntil.getTime()) && limitedUntil.getTime() > Date.now());
-  const statusMessage = !providerStatus
-    ? statusFailed ? 'AI status is temporarily unavailable. Verified match stats still work.' : 'Checking AI availability…'
-    : !providerStatus.configured ? 'AI wording is not configured. Verified match stats are still available.'
-      : rateLimited ? 'AI wording is temporarily rate-limited. Verified match stats are still available.'
-        : providerStatus.lastFailure ? 'AI wording is temporarily unavailable. Verified match stats are still available.'
-          : `AI provider: ${providerStatus.provider}`;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!question.trim() || loading) return;
@@ -86,9 +62,6 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
   return <section className="surface p-5 sm:p-8" aria-label="Ask the Match">
     <h1 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Sparkles size={20} className="text-pitch-400" /> Ask the Match</h1>
     <p className="mt-2 text-sm text-slate-400">Ask for the top scorer, runs, wickets, overs or run rate in the current, first or second innings.</p>
-    <p role="status" aria-live="polite" className={'mt-3 rounded-lg border px-3 py-2 text-xs ' + (rateLimited || statusFailed || providerStatus?.lastFailure ? 'border-amber-300/20 bg-amber-300/5 text-amber-200' : 'border-pitch-400/15 bg-pitch-400/5 text-slate-300')}>
-      {statusMessage}
-    </p>
     <form onSubmit={submit} className="mt-4 space-y-3">
       <label htmlFor="match-question" className="field-label">Your question</label>
       <div className="flex gap-2">
