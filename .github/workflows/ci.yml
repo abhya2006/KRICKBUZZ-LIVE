@@ -67,7 +67,7 @@ jobs:
 
       - name: Run backend unit and PostgreSQL/Redis integration tests
         working-directory: backend
-        run: ./mvnw -B -ntp test
+        run: bash ./mvnw -B -ntp test
 
       - name: Scan Maven dependencies with OWASP Dependency-Check
         working-directory: backend
@@ -99,7 +99,7 @@ jobs:
 
       - name: Preserve backend test reports and logs
         if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: verification-reports
           path: |
