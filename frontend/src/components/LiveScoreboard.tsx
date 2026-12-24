@@ -3,7 +3,7 @@ import type { CricketMatch } from '../api/matches';
 import { useDeliveryStream } from '../hooks/useDeliveryStream';
 import { PredictionPanel } from './PredictionPanel';
 import { ChatPanel } from './ChatPanel';
-import { AskMatchPanel } from './AskMatchPanel';
+import { Link } from 'react-router-dom';
 import { MatchScorecard } from './MatchScorecard';
 import { InningsSummaryPanel } from './InningsSummaryPanel';
 import { WinProbability } from './WinProbability';
@@ -112,7 +112,12 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
       </section>
       <aside className="min-w-0 space-y-5">
         <ChatPanel matchId={match.id} />
-        <AskMatchPanel matchId={match.id} />
+        <Link to={`/matches/${encodeURIComponent(match.id)}/ask`} className="surface surface-hover block p-5" aria-label="Open Ask the Match">
+          <span className="panel-kicker">MATCH AI</span>
+          <span className="mt-1 flex items-center gap-2 font-display text-xl font-bold uppercase text-white"><Activity size={18} className="text-pitch-400" /> Ask the Match</span>
+          <span className="mt-2 block text-sm text-slate-400">Get verified answers about this innings, score and top scorer.</span>
+          <span className="mt-3 inline-flex text-sm font-semibold text-pitch-300">Open assistant <span aria-hidden="true" className="ml-1">→</span></span>
+        </Link>
         <PredictionPanel matchId={match.id} windowKey={latest
           ? `${latest.cycle}:${latest.innings}:${latest.overNumber}:${latest.legal && latest.legalBalls % 6 === 0}`
           : 'waiting'} />

@@ -12,19 +12,16 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
   const [statusFailed, setStatusFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    let timer: number | undefined;
     const refresh = async () => {
       try {
         setProviderStatus(await getAiProviderStatus(controller.signal));
         setStatusFailed(false);
       } catch {
         if (!controller.signal.aborted) setStatusFailed(true);
-      } finally {
-        if (!controller.signal.aborted) timer = window.setTimeout(() => void refresh(), 30_000);
       }
     };
     void refresh();
-    return () => { controller.abort(); if (timer !== undefined) window.clearTimeout(timer); };
+    return () => controller.abort();
   }, []);
 
   const limitedUntil = providerStatus?.rateLimitedUntil ? new Date(providerStatus.rateLimitedUntil) : null;
@@ -44,8 +41,9 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
       setError(reason instanceof ApiError && reason.status === 503 ? 'The AI provider is not configured on the server.' : 'The assistant is unavailable. Please try again.');
     } finally { setLoading(false); }
   };
+  const prompts = ['Who is the top scorer?', 'What is the current score?', 'How many wickets have fallen?', 'What is the run rate?'];
   return <section className="surface p-5 sm:p-8" aria-label="Ask the Match">
-    <h2 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Sparkles size={20} className="text-pitch-400" /> Ask the Match</h2>
+    <h1 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Sparkles size={20} className="text-pitch-400" /> Ask the Match</h1>
     <p className="mt-2 text-sm text-slate-400">Ask for the top scorer, runs, wickets, overs or run rate in the current, first or second innings.</p>
     <p role="status" aria-live="polite" className={'mt-3 rounded-lg border px-3 py-2 text-xs ' + (rateLimited || statusFailed || providerStatus?.lastFailure ? 'border-amber-300/20 bg-amber-300/5 text-amber-200' : 'border-pitch-400/15 bg-pitch-400/5 text-slate-300')}>
       {statusMessage}
@@ -53,6 +51,9 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
     <form onSubmit={submit} className="mt-4 space-y-3">
       <label htmlFor="match-question" className="field-label">Your question</label>
       <input id="match-question" className="input" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={300} placeholder="Who is the top scorer?" required />
+      <div className="flex flex-wrap gap-2" aria-label="Example questions">
+        {prompts.map(prompt => <button type="button" key={prompt} onClick={() => setQuestion(prompt)} className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-slate-300 transition hover:border-pitch-400/40 hover:text-white">{prompt}</button>)}
+      </div>
       <button type="submit" className="btn-primary" disabled={loading || !question.trim()}>{loading ? 'Checking match data…' : 'Ask the Match'}</button>
     </form>
     {error && <p role="alert" className="mt-3 text-sm text-amber-300">{error}</p>}
