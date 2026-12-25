@@ -46,7 +46,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Run only against a fresh disposable PostgreSQL database. */
 @EnabledIfEnvironmentVariable(named = "RUN_ENGINE_INTEGRATION", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"app.simulator.enabled=false", "app.ai.provider=gemini", "app.ai.gemini-key="})
+        properties = {"app.simulator.enabled=false", "app.ai.provider=gemini", "app.ai.provider-priority=gemini",
+                "app.ai.gemini-key=", "app.ai.commentary-batch-delay=60000"})
 class DeliveryStreamIntegrationTest {
     @LocalServerPort int port;
     @Value("${app.observability.enabled:false}") boolean observabilityEnabled;
@@ -159,7 +160,8 @@ class DeliveryStreamIntegrationTest {
                 var facts = matchFacts.verified(match.getId(), "Who is the top scorer and what are the runs, wickets, overs and run rate?");
                 assertTrue(facts.values().keySet().containsAll(List.of("TOP_SCORER", "RUNS", "WICKETS", "OVERS", "RUN_RATE")));
                 assertEquals(10, commentary.recent(match.getId()).size());
-                assertEquals("UNAVAILABLE", commentary.recent(match.getId()).getFirst().status());
+                assertTrue(List.of("UNAVAILABLE", "FALLBACK").contains(commentary.recent(match.getId()).getFirst().status()),
+                        "Without a configured provider, commentary may be waiting or already persisted from verified facts");
                 var job = commentary.claim();
                 assertNotNull(job);
                 assertTrue(job.facts().keySet().containsAll(List.of("BOWLER", "BATTER", "OUTCOME")));
@@ -181,15 +183,21 @@ class DeliveryStreamIntegrationTest {
                     long chatStarted = System.nanoTime();
                     URI postChat = URI.create("http://127.0.0.1:" + port + "/api/matches/demo/chat");
                     String fanToken = jwtTokens.issue(fan);
-                    assertEquals(201, postChat(client, postChat, fanToken, "Great over"));
+                    assertEquals(201, postChat(client, postChat, fanToken, "Great over").statusCode());
                     assertEquals("Great over", chatOne.take(1).get(0).get(0).path("content").asText());
                     assertEquals("Great over", chatTwo.take(1).get(0).get(0).path("content").asText());
                     long chatLatencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - chatStarted);
                     System.out.printf("Chat POST-to-two-client delivery: %dms%n", chatLatencyMs);
                     assertTrue(chatLatencyMs <= 1000, "Chat must reach connected clients within 1s");
-                    assertEquals(422, postChat(client, postChat, fanToken, "you are an idiot"));
-                    for (int i = 0; i < 3; i++) assertEquals(201, postChat(client, postChat, fanToken, "Great innings " + i));
-                    assertEquals(429, postChat(client, postChat, fanToken, "One more delivery"));
+                    var stillAuthenticated = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/me"))
+                            .header("Authorization", "Bearer " + fanToken).GET().build(), HttpResponse.BodyHandlers.ofString());
+                    assertEquals(200, stillAuthenticated.statusCode(), "Fan token should remain valid between chat writes");
+                    assertEquals(201, postChat(client, postChat, fanToken, "Another good over").statusCode(),
+                            "A second normal chat write with the same fan token should stay authenticated");
+                    var abusive = postChat(client, postChat, fanToken, "you are an idiot");
+                    assertEquals(422, abusive.statusCode(), "Abusive chat response: " + abusive.body());
+                    for (int i = 0; i < 2; i++) assertEquals(201, postChat(client, postChat, fanToken, "Great innings " + i).statusCode());
+                    assertEquals(429, postChat(client, postChat, fanToken, "One more delivery").statusCode());
                 } finally {
                     chatA.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
                     chatB.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
@@ -237,11 +245,11 @@ class DeliveryStreamIntegrationTest {
         assertEquals(401, invalidLogin.statusCode());
     }
 
-    private int postChat(HttpClient client, URI uri, String token, String text) throws Exception {
+    private HttpResponse<String> postChat(HttpClient client, URI uri, String token, String text) throws Exception {
         return client.send(HttpRequest.newBuilder(uri).header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + token)
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(java.util.Map.of("text", text)))).build(),
-                HttpResponse.BodyHandlers.discarding()).statusCode();
+                HttpResponse.BodyHandlers.ofString());
     }
 
     private void verifyEarlyInningsEnd(User fan, com.krickbuzz.live.entity.Match match) {

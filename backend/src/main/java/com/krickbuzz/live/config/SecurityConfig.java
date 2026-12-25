@@ -3,6 +3,7 @@ package com.krickbuzz.live.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krickbuzz.live.auth.JwtAuthenticationFilter;
 import com.krickbuzz.live.auth.GoogleOAuthSuccessHandler;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,6 +48,7 @@ public class SecurityConfig {
                 })
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/ai/status").permitAll()
                         .requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login", "/api/matches/*/ask", "/api/matches/*/win-probability", "/ws/**", "/", "/assets/**", "/live.*", "/match-centre", "/matches/**", "/login", "/signup", "/oauth2/**", "/login/oauth2/**").permitAll()
                         .requestMatchers("/api/auth/me").authenticated()
