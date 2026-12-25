@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { getScorecard, type Scorecard } from '../api/scorecard';
 import type { CricketMatch } from '../api/matches';
 import { InningsCharts } from './InningsCharts';
 
-export function MatchScorecard({ match, sequence }: { match: CricketMatch; sequence?: number }) {
+export const MatchScorecard = memo(function MatchScorecard({ match }: { match: CricketMatch }) {
   const [card, setCard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState(false);
@@ -23,7 +23,7 @@ export function MatchScorecard({ match, sequence }: { match: CricketMatch; seque
     };
     void refresh();
     return () => { controller.abort(); if (timer !== undefined) window.clearTimeout(timer); };
-  }, [match.id, sequence]);
+  }, [match.id]);
 
   const innings = card?.innings.find(item => item.number === selected) ?? card?.innings.at(-1);
   const team = (number: number) => number === 1 ? match.homeTeam : match.awayTeam;
@@ -81,4 +81,4 @@ export function MatchScorecard({ match, sequence }: { match: CricketMatch; seque
       </table></div>
     </>}
   </section>;
-}
+});

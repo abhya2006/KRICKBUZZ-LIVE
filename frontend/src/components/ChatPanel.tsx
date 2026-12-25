@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { memo, useEffect, useState, type FormEvent } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { deliverySocketUrl } from '../api/deliveries';
 import { apiFetch } from '../api/client';
@@ -9,7 +9,7 @@ interface ChatMessage { id: string; username: string; content: string; createdAt
 const chronological = (items: ChatMessage[]) => [...items].sort((a, b) =>
   Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
 
-export function ChatPanel({ matchId }: { matchId: string }) {
+export const ChatPanel = memo(function ChatPanel({ matchId }: { matchId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [connected, setConnected] = useState(false);
   const [text, setText] = useState('');
@@ -80,4 +80,4 @@ export function ChatPanel({ matchId }: { matchId: string }) {
       {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
     </form> : <p className="mt-4 text-sm text-slate-400"><Link to="/login" className="font-semibold text-pitch-300 underline">Log in</Link> to join the chat.</p>}
   </section>;
-}
+});

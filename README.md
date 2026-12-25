@@ -8,7 +8,7 @@ The application has an always-live PostgreSQL demo match, JWT fan accounts, over
 
 The Vercel client is an installable PWA. After opening the demo match online, the service worker caches the app shell and public demo scorecard/snapshot. Offline navigation can show saved score data; chat, predictions, and live updates require a network.
 
-The [Render deployment](https://krickbuzz-api.onrender.com) is the submission origin for the app, [health endpoint](https://krickbuzz-api.onrender.com/api/health) and WebSocket. The [GitHub repository](https://github.com/abhya2006/KRICKBUZZ-LIVE) contains the build and deployment configuration.
+The [Vercel deployment](https://krickbuzz-live.vercel.app/) serves the app. The [Render deployment](https://krickbuzz-api.onrender.com) serves the API, [health endpoint](https://krickbuzz-api.onrender.com/api/health), database-backed simulator and WebSocket. The browser connects WebSockets directly to Render; Vercel handles the app and HTTP API rewrites. The [GitHub repository](https://github.com/abhya2006/KRICKBUZZ-LIVE) contains the build and deployment configuration.
 
 ### Previous live verification — 23 December 2026
 
@@ -37,7 +37,7 @@ These are point-in-time results, not an uptime or sustained-load guarantee. Reru
 
 The local 50/100/250/500 load matrix is repeatable via `npm run test:load:matrix`. Recent one-instance results varied: warm 50 max 77 ms; 100 max 658 ms; 250 max 1,540 ms (failed); 500 max 686 ms. The first 50-client run immediately after server startup also exceeded one second. These are local measurements, not claims about Render or Vercel.
 
-The backend commentary worker checks for generated work every second by default and the dashboard refreshes commentary every 1.5 seconds. The provider response time and quota still control when AI wording is available; the scoreboard and delivery WebSocket do not wait for it.
+The backend commentary worker checks for generated work every second by default. The dashboard requests commentary after each new delivery and retries only while that delivery is pending, instead of continuously polling. The scorecard refreshes independently every 15 seconds, while the top-line score and ball feed update from the WebSocket. Page routes load in separate JavaScript chunks; after the first visit, the service worker can serve the saved demo snapshot immediately while refreshing it in the background. AI provider response time and quota still control when AI wording is available; the scoreboard and delivery WebSocket do not wait for it.
 
 ## Local setup
 
@@ -93,7 +93,7 @@ npm run test:pwa
 
 `test:pwa` exercises the service worker's offline app-shell, cached-scorecard, and no-cache error paths without external services.
 
-To check the deployed public contract, 50-client WebSocket fanout and reconnect replay, run `npm run test:live` from `frontend`. It is read-only by default. Set `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` to additionally test FAN login and server-side ADMIN denial. See [Live smoke check](docs/LIVE_SMOKE_CHECK.md) for details.
+To check the deployed public contract, 50-client WebSocket fanout and reconnect replay, run `npm run test:live` from `frontend`. For Vercel, set `LIVE_BASE_URL=https://krickbuzz-live.vercel.app` and `LIVE_WS_URL=https://krickbuzz-api.onrender.com`; this keeps WebSocket tests on the direct backend origin. It is read-only by default. Set `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` to additionally test FAN login and server-side ADMIN denial. See [Live smoke check](docs/LIVE_SMOKE_CHECK.md) for details.
 
 The optional `LIVE_ALLOW_WRITES=true` mode tests a prediction write/duplicate and a chat write/WebSocket broadcast. It leaves one prediction and one labelled chat message in the production database; only run it with a disposable FAN account when those records are acceptable.
 

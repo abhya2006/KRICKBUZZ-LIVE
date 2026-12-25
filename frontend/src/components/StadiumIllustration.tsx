@@ -1,5 +1,7 @@
+import { memo } from 'react';
+
 /** A decorative, illustrated floodlit cricket ground for the dashboard preview. */
-export function StadiumIllustration() {
+export const StadiumIllustration = memo(function StadiumIllustration() {
   return (
     <svg viewBox="0 0 560 190" preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-hidden="true">
       <defs>
@@ -85,4 +87,4 @@ export function StadiumIllustration() {
       ))}
     </svg>
   );
-}
+});

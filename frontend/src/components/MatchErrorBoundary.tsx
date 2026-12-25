@@ -1,6 +1,7 @@
-import { Component, type ReactNode } from 'react';
+import { Component, lazy, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { MatchDetail } from '../pages/MatchDetail';
+
+const MatchDetail = lazy(() => import('../pages/MatchDetail').then((module) => ({ default: module.MatchDetail })));
 
 class MatchErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

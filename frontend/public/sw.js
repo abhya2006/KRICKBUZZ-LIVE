@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'krickbuzz-shell-v2';
+const SHELL_CACHE = 'krickbuzz-shell-v3';
 const SCORE_CACHE = 'krickbuzz-scorecard-v1';
 
 self.addEventListener('install', (event) => {
@@ -37,6 +37,24 @@ self.addEventListener('fetch', (event) => {
   if (isPublicScoreRequest(url)) {
     event.respondWith((async () => {
       const cache = await caches.open(SCORE_CACHE);
+      if (url.pathname === '/api/matches/demo/snapshot') {
+        const saved = await cache.match(request);
+        const refresh = fetch(request).then(async (response) => {
+          if (response.ok) await cache.put(request, response.clone());
+          return response;
+        }).catch(() => null);
+        // Reuse the last database snapshot immediately; the WebSocket replays
+        // every newer sequence while this background request refreshes the cache.
+        if (saved) {
+          event.waitUntil(refresh.then(() => undefined));
+          return saved;
+        }
+        const fresh = await refresh;
+        if (fresh) return fresh;
+        return new Response(JSON.stringify({ error: 'Offline and no scorecard has been saved on this device yet.' }), {
+          status: 503, headers: { 'Content-Type': 'application/json', 'X-Krickbuzz-Offline': 'miss' },
+        });
+      }
       try {
         const response = await fetch(request);
         if (response.ok) await cache.put(request, response.clone());
@@ -67,7 +85,13 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin && url.pathname.startsWith('/assets/')) {
     event.respondWith((async () => {
       const cached = await caches.match(request);
-      return cached || fetch(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) {
+        const shell = await caches.open(SHELL_CACHE);
+        await shell.put(request, response.clone());
+      }
+      return response;
     })());
   }
 });

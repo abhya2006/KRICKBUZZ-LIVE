@@ -6,7 +6,17 @@ Run this from the `frontend` directory with Node.js 22:
 npm run test:live
 ```
 
-The default target is `https://krickbuzz-api.onrender.com`. Set `LIVE_BASE_URL` to the exact origin you plan to submit or to your local production container. That origin must serve the match page, API and WebSocket directly. The script checks the health contract, scorecard, database replay, Ask the Match, prediction/leaderboard/chat read APIs, unauthenticated ADMIN rejection and reconnect replay. For four consecutive balls it requires every one of the 50 clients to receive each sequence within one second of its server timestamp and checks that the simulator produces a ball within three seconds. It calibrates clock skew from `X-Server-Time-Millis`, which is added without changing the health JSON contract. The default mode is read-only.
+The default target is `https://krickbuzz-api.onrender.com`. For the submitted Vercel app, set the HTTP origin and the direct Render WebSocket origin separately. Vercel serves the frontend and rewrites `/api`; the browser connects its live socket directly to Render so the WebSocket upgrade is not routed through a serverless rewrite:
+
+```powershell
+$env:LIVE_BASE_URL = "https://krickbuzz-live.vercel.app"
+$env:LIVE_WS_URL = "https://krickbuzz-api.onrender.com"
+npm run test:live
+Remove-Item Env:LIVE_BASE_URL
+Remove-Item Env:LIVE_WS_URL
+```
+
+For local production containers or a single origin, `LIVE_WS_URL` can be omitted. The script checks the health contract, scorecard, database replay, Ask the Match, prediction/leaderboard/chat read APIs, unauthenticated ADMIN rejection and reconnect replay. For four consecutive balls it requires every one of the 50 clients to receive each sequence within one second of its server timestamp and checks that the simulator produces a ball within three seconds. It calibrates clock skew from `X-Server-Time-Millis`, which is added without changing the health JSON contract. The default mode is read-only.
 
 The fan account login and role check is optional. Create or use a disposable FAN account, then provide its credentials only to the local process:
 

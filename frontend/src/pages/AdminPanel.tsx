@@ -137,7 +137,7 @@ export function AdminPanel() {
       {manualError && <p className="mt-3 text-sm text-amber-300" role="alert">{manualError}</p>}
     </div>
     <AdminRosterEditor />
-    {match && <div className="mt-5"><div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-display text-xl font-bold uppercase text-white">Current match scorecard</h2><span className="text-xs text-slate-400" role="status">Stream {stream.status}</span></div><MatchScorecard match={match} sequence={stream.latest?.sequence} /></div>}
+    {match && <div className="mt-5"><div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-display text-xl font-bold uppercase text-white">Current match scorecard</h2><span className="text-xs text-slate-400" role="status">Stream {stream.status}</span></div><MatchScorecard match={match} /></div>}
   </section>;
 }
 

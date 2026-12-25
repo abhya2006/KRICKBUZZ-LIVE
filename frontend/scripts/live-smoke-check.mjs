@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 const baseUrl = new URL(process.env.LIVE_BASE_URL || 'https://krickbuzz-api.onrender.com').origin;
-const wsUrl = new URL('/ws', baseUrl);
+const wsUrl = new URL('/ws', process.env.LIVE_WS_URL || baseUrl);
 wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
 const results = [];
 let fanToken = null;

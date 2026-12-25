@@ -22,17 +22,29 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
   const [commentary, setCommentary] = useState<Record<number, CommentaryLine>>({});
   const [commentaryError, setCommentaryError] = useState(false);
   useEffect(() => {
+    if (latest?.sequence === undefined) return;
     const controller = new AbortController();
-    const refresh = () => getCommentary(match.id, controller.signal).then((lines) => {
-      setCommentary(Object.fromEntries(lines.map((line) => [line.sequence, line])));
-      setCommentaryError(false);
-    }).catch(() => { if (!controller.signal.aborted) setCommentaryError(true); });
-    void refresh();
-    // Commentary is persisted asynchronously after the ball event. Poll it
-    // independently at a short interval so the live score WebSocket is unaffected.
-    const timer = window.setInterval(() => void refresh(), 1500);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, [match.id]);
+    let timer: number | undefined;
+    let attempt = 0;
+    const refresh = async () => {
+      try {
+        const lines = await getCommentary(match.id, controller.signal);
+        if (controller.signal.aborted) return;
+        setCommentary(Object.fromEntries(lines.map((line) => [line.sequence, line])));
+        setCommentaryError(false);
+        const current = lines.find((line) => line.sequence === latest.sequence);
+        if (current && (current.status === 'PENDING' || current.status === 'PROCESSING') && attempt < 5) {
+          const delays = [500, 900, 1600, 2800, 4500];
+          timer = window.setTimeout(() => void refresh(), delays[attempt++]);
+        }
+      } catch {
+        if (!controller.signal.aborted) setCommentaryError(true);
+      }
+    };
+    // One immediate request per ball; only retry while that ball's async line is pending.
+    timer = window.setTimeout(() => void refresh(), 350);
+    return () => { controller.abort(); if (timer !== undefined) window.clearTimeout(timer); };
+  }, [match.id, latest?.sequence]);
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -85,7 +97,7 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
       </div>
     </div>
     <WinProbability key={match.id} matchId={match.id} />
-    <MatchScorecard match={match} sequence={latest?.sequence} />
+    <MatchScorecard match={match} />
       <InningsSummaryPanel matchId={match.id} />
     <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       <section className="surface min-w-0 p-4 sm:p-7" aria-label="Ball-by-ball commentary">

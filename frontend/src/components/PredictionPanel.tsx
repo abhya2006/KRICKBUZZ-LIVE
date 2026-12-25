@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Lock, Target, Trophy } from 'lucide-react';
 import { getLeaderboard, getPredictionWindow, submitPrediction, type LeaderboardEntry, type PredictionWindow } from '../api/predictions';
@@ -10,7 +10,7 @@ const buckets = [
   { value: '11+', label: '11+ runs' },
 ] as const;
 
-export function PredictionPanel({ matchId, windowKey }: { matchId: string; windowKey: string }) {
+export const PredictionPanel = memo(function PredictionPanel({ matchId, windowKey }: { matchId: string; windowKey: string }) {
   const [windowData, setWindowData] = useState<PredictionWindow | null>(null);
   const [leaders, setLeaders] = useState<LeaderboardEntry[] | null>(null);
   const [leaderboardError, setLeaderboardError] = useState(false);
@@ -110,4 +110,4 @@ export function PredictionPanel({ matchId, windowKey }: { matchId: string; windo
         </table></div>}
     </div>
   </section>;
-}
+});

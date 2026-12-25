@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { memo, useEffect, useState, type FormEvent } from 'react';
 import { TrendingUp } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -17,7 +17,7 @@ interface Estimate {
   trainingSource: string;
 }
 
-export function WinProbability({ matchId }: { matchId: string }) {
+export const WinProbability = memo(function WinProbability({ matchId }: { matchId: string }) {
   const { user } = useAuth();
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [error, setError] = useState(false);
@@ -67,7 +67,7 @@ export function WinProbability({ matchId }: { matchId: string }) {
       </>}
     {user?.role === 'ADMIN' && <ModelTrainingPanel />}
   </section>;
-}
+});
 
 function ModelTrainingPanel() {
   const [token, setToken] = useState('');

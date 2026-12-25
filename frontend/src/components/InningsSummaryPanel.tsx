@@ -1,14 +1,21 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { getInningsSummaries, type InningsSummary } from '../api/ai';
 
-export function InningsSummaryPanel({ matchId }: { matchId: string }) {
+export const InningsSummaryPanel = memo(function InningsSummaryPanel({ matchId }: { matchId: string }) {
   const [items, setItems] = useState<InningsSummary[]>([]);
   useEffect(() => {
     const controller = new AbortController();
-    const refresh = () => void getInningsSummaries(matchId, controller.signal).then(setItems).catch(() => undefined);
-    refresh();
-    const timer = window.setInterval(refresh, 5000);
+    let pending = false;
+    const refresh = async () => {
+      if (pending || controller.signal.aborted) return;
+      pending = true;
+      try { setItems(await getInningsSummaries(matchId, controller.signal)); }
+      catch { /* Keep the last completed summary visible during a brief API outage. */ }
+      finally { pending = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [matchId]);
   if (items.length === 0) return null;
@@ -21,4 +28,4 @@ export function InningsSummaryPanel({ matchId }: { matchId: string }) {
         <p role="status" className="mt-2 text-sm text-slate-400">{item.status === 'UNAVAILABLE' ? 'AI summaries need an AI provider configured on the server.' : item.status === 'FAILED' ? 'Summary generation failed after retries.' : 'Preparing three match highlights…'}</p>}
     </div>)}
   </section>;
-}
+});

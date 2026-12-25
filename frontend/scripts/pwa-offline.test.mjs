@@ -9,6 +9,7 @@ function workerHarness() {
   const handlers = new Map();
   const stores = new Map();
   let failNetwork = false;
+  let networkDelay = 0;
   const keyOf = (request) => typeof request === 'string' ? request : request.url;
   const cacheApi = {
     async open(name) {
@@ -36,6 +37,7 @@ function workerHarness() {
     Response,
     caches: cacheApi,
     fetch: async (request) => {
+      if (networkDelay) await new Promise(resolve => setTimeout(resolve, networkDelay));
       if (failNetwork) throw new Error('offline');
       const url = typeof request === 'string' ? request : request.url;
       if (url === '/') return new Response('<script type="module" src="/assets/app.js"></script><link href="/assets/app.css" rel="stylesheet">', { status: 200 });
@@ -51,13 +53,16 @@ function workerHarness() {
   runInNewContext(source, context);
   return {
     async dispatch(type, event) { await handlers.get(type)(event); await event.pending; },
+    async dispatchFetch(event) { await handlers.get('fetch')(event); return event.pending; },
     setOffline(value) { failNetwork = value; },
+    setNetworkDelay(value) { networkDelay = value; },
   };
 }
 
 function eventWithWaitUntil(extra = {}) {
   let pending;
-  return { ...extra, get pending() { return pending; }, waitUntil(promise) { pending = promise; }, respondWith(promise) { pending = promise; } };
+  const background = [];
+  return { ...extra, background, get pending() { return pending; }, waitUntil(promise) { background.push(promise); if (!pending) pending = promise; }, respondWith(promise) { pending = promise; } };
 }
 
 test('offline match route loads the cached application shell and assets', async () => {
@@ -92,4 +97,21 @@ test('offline API miss reports that no saved score exists', async () => {
   const response = await event.pending;
   assert.equal(response.status, 503);
   assert.equal(response.headers.get('x-krickbuzz-offline'), 'miss');
+});
+
+test('saved demo snapshot is returned before a slow backend refresh', async () => {
+  const worker = workerHarness();
+  const request = new Request('https://krickbuzz.test/api/matches/demo/snapshot');
+  const initial = eventWithWaitUntil({ request });
+  await worker.dispatch('fetch', initial);
+  worker.setNetworkDelay(500);
+
+  const started = performance.now();
+  const refresh = eventWithWaitUntil({ request });
+  const response = await worker.dispatchFetch(refresh);
+  const elapsed = performance.now() - started;
+
+  assert.match(await response.text(), /live:https:\/\/krickbuzz\.test\/api\/matches\/demo\/snapshot/);
+  assert.ok(elapsed < 100, `Cached score took ${Math.round(elapsed)} ms to show`);
+  await Promise.all(refresh.background);
 });
