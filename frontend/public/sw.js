@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'krickbuzz-shell-v3';
+const SHELL_CACHE = 'krickbuzz-shell-v4';
 const SCORE_CACHE = 'krickbuzz-scorecard-v1';
 
 self.addEventListener('install', (event) => {
