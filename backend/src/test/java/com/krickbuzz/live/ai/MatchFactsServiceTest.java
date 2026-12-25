@@ -2,6 +2,9 @@ package com.krickbuzz.live.ai;
 
 import com.krickbuzz.live.entity.Ball;
 import com.krickbuzz.live.repository.BallRepository;
+import com.krickbuzz.live.repository.MatchRepository;
+import com.krickbuzz.live.service.PlayerRoster;
+import com.krickbuzz.live.entity.Match;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -19,7 +22,9 @@ import static org.mockito.Mockito.when;
 class MatchFactsServiceTest {
     private final UUID matchId = UUID.randomUUID();
     private final BallRepository balls = mock(BallRepository.class);
-    private final MatchFactsService service = new MatchFactsService(balls);
+    private final MatchRepository matches = mock(MatchRepository.class);
+    private final PlayerRoster roster = mock(PlayerRoster.class);
+    private final MatchFactsService service = new MatchFactsService(balls, matches, roster);
 
     @Test
     void readsTheRequestedInningsWithinTheCurrentCycle() {
@@ -81,6 +86,41 @@ class MatchFactsServiceTest {
         assertEquals(Map.of("TOP_SCORER", "A. Batter (32 batter runs)", "RUNS", "45", "WICKETS", "2",
                         "OVERS", "4.0", "RUN_RATE", "11.25"),
                 service.verified(matchId, "Who is currently dominating?").values());
+    }
+
+    @Test
+    void buildsOpenEndedContextFromTheCurrentCycleAndMatchRecords() {
+        Ball delivery = ball(2, 45, 118);
+        delivery.setRuns(4);
+        delivery.setExtras(0);
+        delivery.setLegal(true);
+        delivery.setOverNumber(4);
+        delivery.setBallNumber(1);
+        delivery.setBatsmanName("A. Batter");
+        delivery.setNonStrikerName("B. Batter");
+        delivery.setBowlerName("C. Bowler");
+        delivery.setTargetRuns(180);
+        when(balls.findTopByMatchIdOrderBySequenceNumberDesc(matchId)).thenReturn(Optional.of(delivery));
+        when(balls.findByMatchIdAndCycleNumberAndSequenceNumberLessThanEqualOrderBySequenceNumberAsc(matchId, 7, 118L))
+                .thenReturn(java.util.List.of(delivery));
+        when(balls.sumOverRuns(matchId, 7, 2, 4)).thenReturn(4L);
+        Match match = new Match();
+        match.setTitle("India vs Australia");
+        match.setHomeTeam("India");
+        match.setAwayTeam("Australia");
+        match.setVenue("MCG");
+        when(matches.findById(matchId)).thenReturn(Optional.of(match));
+
+        var facts = service.context(matchId);
+
+        assertEquals("45/2", facts.values().get("CURRENT_SCORE"));
+        assertEquals("India vs Australia", facts.values().get("MATCH"));
+        assertEquals("MCG", facts.values().get("VENUE"));
+        assertEquals("4.1: C. Bowler to A. Batter, 4 batter runs", facts.values().get("LAST_DELIVERY"));
+        assertEquals("4", facts.values().get("LAST_OVER_RUNS"));
+        assertTrue(facts.values().containsKey("INNINGS_2_RUN_RATE"));
+        assertEquals("Over 4 has 4 recorded runs so far.", service.fallbackAnswer("What happened in the last over?", facts));
+        assertEquals("A. Batter (4 runs)", service.fallbackAnswer("Who is the top scorer?", facts));
     }
 
     @ParameterizedTest

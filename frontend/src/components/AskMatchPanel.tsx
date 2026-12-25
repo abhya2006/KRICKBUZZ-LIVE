@@ -58,10 +58,10 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
     try { instance.start(); }
     catch { setListening(false); setError('Voice input could not start. Please try again or type your question.'); }
   };
-  const prompts = ['Who is the top scorer?', 'What is the current score?', 'How many wickets have fallen?', 'What is the run rate?'];
+  const prompts = ['Who is the top scorer?', 'Who is batting now?', 'Who is bowling next?', 'What happened in the last over?', 'What is the target?', 'How many fours and sixes?', 'What is the current score?', 'What is the run rate?'];
   return <section className="surface p-5 sm:p-8" aria-label="Ask the Match">
     <h1 className="font-display flex items-center gap-2 text-2xl font-bold uppercase text-white"><Sparkles size={20} className="text-pitch-400" /> Ask the Match</h1>
-    <p className="mt-2 text-sm text-slate-400">Ask for the top scorer, runs, wickets, overs or run rate in the current, first or second innings.</p>
+    <p className="mt-2 text-sm text-slate-400">Ask about the recorded match: innings, batters, bowlers, the chase, recent overs, score and other match details.</p>
     <form onSubmit={submit} className="mt-4 space-y-3">
       <label htmlFor="match-question" className="field-label">Your question</label>
       <div className="flex gap-2">

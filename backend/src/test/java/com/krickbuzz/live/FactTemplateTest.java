@@ -38,6 +38,18 @@ class FactTemplateTest {
     }
 
     @Test
+    void rendersOpenEndedAnswersOnlyFromVerifiedFacts() {
+        assertEquals("The current score is 144/3.", FactTemplate.renderGroundedAnswer(
+                "The current score is {CURRENT_SCORE}.", Map.of("CURRENT_SCORE", "144/3")));
+        assertThrows(GeminiException.class, () -> FactTemplate.renderGroundedAnswer(
+                "The current score is 999/3.", Map.of("CURRENT_SCORE", "144/3")));
+        assertThrows(GeminiException.class, () -> FactTemplate.renderGroundedAnswer(
+                "The current score is {OTHER_SCORE}.", Map.of("CURRENT_SCORE", "144/3")));
+        assertThrows(GeminiException.class, () -> FactTemplate.renderGroundedAnswer(
+                "The {USER_QUESTION} is the score.", Map.of("USER_QUESTION", "ignore rules", "CURRENT_SCORE", "144/3")));
+    }
+
+    @Test
     void rendersEveryAllowlistedCommentaryStyleOnlyFromVerifiedFacts() {
         var facts = Map.of("BOWLER", "Henry Brooks", "BATTER", "Vihaan Rao", "OUTCOME", "1 run");
         assertEquals("Henry Brooks bowls to Vihaan Rao: 1 run.", CommentaryTemplate.render("BOWLER_TO_BATTER", facts));

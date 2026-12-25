@@ -17,22 +17,26 @@ public class AskService {
     public String answer(UUID matchId, String question) {
         var verified = facts.verified(matchId, question);
         if (Integer.valueOf(0).equals(verified.cycle())) return "No deliveries are available for this match yet.";
-        if (verified.values().isEmpty()) return "I can only answer from recorded match data. Ask for a top scorer, runs, wickets, overs or run rate in the current, first or second innings of this cycle.";
+        if (facts.explicitlyOutOfScope(question)) return "The recorded match data does not include enough information to answer that yet.";
+        var context = facts.context(matchId);
+        if (Integer.valueOf(0).equals(context.cycle())) return "No deliveries are available for this match yet.";
+        if (context.values().isEmpty()) return "The recorded match data does not include enough information to answer that yet.";
         if (!gemini.configured() || gemini.rateLimited()) {
             log.debug("Ask the Match AI provider is unavailable; returning verified scoreboard facts");
-            return scoreboardAnswer(verified);
+            return fallback(question, verified, context);
         }
         try {
-            var templates = gemini.templates("For each JSON field, write a short natural cricket answer about that field. " +
-                    "Use the placeholder {VALUE} exactly once in each field. Use only simple connective words and " +
-                    "the field's cricket label. Never write numbers, names or additional facts outside the placeholder.", verified.values());
-            String lines = verified.values().entrySet().stream().map(entry -> FactTemplate.renderStatistic(
-                    templates.get(entry.getKey()), entry.getKey(), entry.getValue())).collect(Collectors.joining(" "));
-            return "Cycle " + verified.cycle() + ", innings " + verified.innings() + ": " + lines;
+            return gemini.answerQuestion(question, context.values());
         } catch (GeminiException ex) {
-            log.warn("Ask the Match AI provider failed; returning verified scoreboard facts: {}", ex.getMessage());
-            return scoreboardAnswer(verified);
+            log.warn("Ask the Match AI provider failed; returning verified match facts: {}", ex.getMessage());
+            return fallback(question, verified, context);
         }
+    }
+
+    private String fallback(String question, MatchFactsService.Facts verified, MatchFactsService.Facts context) {
+        String answer = facts.fallbackAnswer(question, context);
+        return (answer == null || MatchFactsService.NO_DATA.equals(answer)) && !verified.values().isEmpty()
+                ? scoreboardAnswer(verified) : answer;
     }
 
     private String scoreboardAnswer(MatchFactsService.Facts verified) {
