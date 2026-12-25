@@ -28,6 +28,9 @@ AI provider configuration: `AI_PROVIDER` selects the primary. The default is Ope
 | POST | `/api/admin/matches/{id}/deliveries` | ADMIN bearer token required; when auto scoring is paused, manually records `{ "runs": 4, "extras": 0, "extraType": null, "dismissalType": null, "dismissedPlayer": null }` through the same sequence, score and WebSocket pipeline |
 | GET | `/api/admin/matches/{id}/roster` | ADMIN bearer token required; current batting and bowling orders for both sides |
 | PUT | `/api/admin/matches/{id}/roster` | ADMIN bearer token required; replaces each side's 11-player batting order and five-player bowling order; names must be unique and bowlers must belong to their side |
+| GET | `/api/matches/{id}/players/profile?name={player}` | Public player profile, verified career figures if entered, plus current-cycle batting, bowling and recorded catch figures |
+| GET | `/api/admin/matches/{id}/player-profile?name={player}` | ADMIN bearer token required; reads editable profile metadata |
+| PUT | `/api/admin/matches/{id}/player-profile` | ADMIN bearer token required; body `{name, photoUrl, careerMatches, careerRuns, careerWickets, careerCatches}`; photo URL must be HTTPS and career figures nonnegative |
 | POST | `/api/admin/ml/training-data` | Import and retrain the win probability model from historical chase snapshots |
 
 Ask accepts JSON `{"question":"Who is the top scorer?"}` and returns `{"answer":"..."}`. Supported topics include top scorer, runs, wickets, overs, legal balls and run rate. Questions can name the first or second innings of the current demo cycle. Questions about future play or unsupported scopes receive a refusal. Empty or oversized questions return 400. If provider wording is unavailable, the response stays clean and uses only verified PostgreSQL facts. Check `GET /api/ai/status` for the active provider's sanitized status.

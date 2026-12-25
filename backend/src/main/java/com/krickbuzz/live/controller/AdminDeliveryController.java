@@ -31,7 +31,7 @@ public class AdminDeliveryController {
                 && request.runs() != 4 && request.runs() != 6)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Batter runs must be 0, 1, 2, 3, 4 or 6.");
         try {
-            return deliveries.recordManualDemo(new DeliveryOutcome(request.runs(), request.extras(), request.extraType(), request.dismissalType()), request.dismissedPlayer());
+            return deliveries.recordManualDemo(new DeliveryOutcome(request.runs(), request.extras(), request.extraType(), request.dismissalType()), request.dismissedPlayer(), request.fielderName());
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
         }
@@ -41,6 +41,7 @@ public class AdminDeliveryController {
                                  @Min(0) @Max(6) int extras,
                                  ExtraType extraType,
                                  DismissalType dismissalType,
-                                 @Size(max = 100) String dismissedPlayer) { }
+                                 @Size(max = 100) String dismissedPlayer,
+                                 @Size(max = 100) String fielderName) { }
 }
 

@@ -19,6 +19,7 @@ export function AdminPanel() {
   const [extraType, setExtraType] = useState('');
   const [dismissalType, setDismissalType] = useState('');
   const [dismissedPlayer, setDismissedPlayer] = useState('');
+  const [fielderName, setFielderName] = useState('');
   const [manualBusy, setManualBusy] = useState(false);
   const [manualError, setManualError] = useState('');
   const [manualNotice, setManualNotice] = useState('');
@@ -57,11 +58,11 @@ export function AdminPanel() {
     try {
       const result = await apiFetch<Delivery>('/admin/matches/demo/deliveries', {
         method: 'POST',
-        body: { runs: Number(runs), extras: Number(extras), extraType: extraType || null, dismissalType: dismissalType || null, dismissedPlayer: dismissedPlayer.trim() || null },
+        body: { runs: Number(runs), extras: Number(extras), extraType: extraType || null, dismissalType: dismissalType || null, dismissedPlayer: dismissedPlayer.trim() || null, fielderName: fielderName.trim() || null },
       });
       setDelivery(result);
       setManualNotice(`Ball ${result.sequence} saved and sent to connected fans.`);
-      setRuns('0'); setExtras('0'); setExtraType(''); setDismissalType(''); setDismissedPlayer('');
+      setRuns('0'); setExtras('0'); setExtraType(''); setDismissalType(''); setDismissedPlayer(''); setFielderName('');
     } catch (reason) { setManualError(reason instanceof Error ? reason.message : 'Could not record this delivery.'); }
     finally { setManualBusy(false); }
   };
@@ -130,6 +131,9 @@ export function AdminPanel() {
         <label className="field-label">Dismissed batter (optional)
           <input className="input mt-2" value={dismissedPlayer} onChange={event => setDismissedPlayer(event.target.value)} maxLength={100} placeholder="Defaults to striker" disabled={!dismissalType} />
         </label>
+        {dismissalType === 'CAUGHT' && <label className="field-label">Fielder who took the catch
+          <input className="input mt-2" value={fielderName} onChange={event => setFielderName(event.target.value)} maxLength={100} placeholder="Enter fielder name" />
+        </label>}
         <div className="flex items-end sm:col-span-2 xl:col-span-3"><button className="btn-primary min-h-11 w-full sm:w-auto" type="submit" disabled={manualBusy || automatic !== false || (extraType === 'WIDE' && Number(runs) !== 0)}><Save size={16} />{manualBusy ? 'Saving ball…' : 'Record ball'}</button></div>
       </form>
       <p className="mt-3 text-xs text-slate-500">Pause automatic simulation to enable this form. Sequence, over, score, rate, batter/bowler and fan broadcast are calculated by the server. Wide and no-ball do not advance the legal-ball count.</p>

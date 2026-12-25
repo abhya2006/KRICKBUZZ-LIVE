@@ -62,14 +62,23 @@ public class DeliveryService {
 
     @Transactional
     public DeliveryDto recordManualDemo(DeliveryOutcome outcome, String dismissedPlayer) {
+        return recordManualDemo(outcome, dismissedPlayer, null);
+    }
+
+    @Transactional
+    public DeliveryDto recordManualDemo(DeliveryOutcome outcome, String dismissedPlayer, String fielderName) {
         Match match = matches.findForSimulation("demo").orElseThrow(() -> new MatchNotFoundException("demo"));
         if (simulatorControl.isAutomaticEnabled(match.getId()))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                     "Pause automatic simulation before entering manual deliveries.");
-        return record(match, outcome, dismissedPlayer);
+        return record(match, outcome, dismissedPlayer, fielderName);
     }
 
     private DeliveryDto record(Match match, DeliveryOutcome outcome, String dismissedPlayer) {
+        return record(match, outcome, dismissedPlayer, null);
+    }
+
+    private DeliveryDto record(Match match, DeliveryOutcome outcome, String dismissedPlayer, String fielderName) {
         Ball previous = balls.findTopByMatchIdOrderBySequenceNumberDesc(match.getId()).orElse(null);
         ScoreState before = ScoreState.beforeNext(previous);
         ScoreState after = before.apply(outcome);
@@ -88,12 +97,17 @@ public class DeliveryService {
         ball.setDismissalType(outcome.dismissal());
         var batting = roster.players(match.getId(), after.innings() == 1 ? "HOME" : "AWAY");
         var bowling = roster.players(match.getId(), after.innings() == 1 ? "AWAY" : "HOME");
+        if (outcome.dismissal() == com.krickbuzz.live.entity.DismissalType.CAUGHT && fielderName != null && !fielderName.isBlank()
+                && bowling.stream().noneMatch(player -> player.name().equalsIgnoreCase(fielderName.trim())))
+            throw new IllegalArgumentException("The named fielder must belong to the fielding team roster.");
         var pair = PlayerRotation.next(previous, before, batting);
         ball.setBatsmanName(pair.striker());
         ball.setNonStrikerName(pair.nonStriker());
         ball.setBowlerName(PlayerRotation.bowler(before.nextOver(), bowling));
         if (outcome.wicket()) ball.setDismissedPlayer(dismissedPlayer == null || dismissedPlayer.isBlank()
                 ? ball.getBatsmanName() : dismissedPlayer.trim());
+        if (outcome.dismissal() == com.krickbuzz.live.entity.DismissalType.CAUGHT && fielderName != null && !fielderName.isBlank())
+            ball.setFielderName(fielderName.trim());
         ball.setInningsRuns(after.runs());
         ball.setInningsWickets(after.wickets());
         ball.setLegalBalls(after.legalBalls());

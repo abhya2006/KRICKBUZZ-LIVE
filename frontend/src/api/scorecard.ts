@@ -6,6 +6,11 @@ export interface Scorecard {
   innings: InningsScorecard[];
   onField: { innings: number; striker: string; nonStriker: string; bowler: string } | null;
 }
+export interface PlayerProfile {
+  name: string; side: string; photoUrl: string | null;
+  careerMatches: number | null; careerRuns: number | null; careerWickets: number | null; careerCatches: number | null;
+  currentRuns: number; currentBalls: number; currentBowlingWickets: number; currentBowlingRuns: number; currentCatches: number;
+}
 export interface InningsScorecard {
   number: number;
   runs: number;
@@ -23,3 +28,5 @@ export interface InningsScorecard {
 }
 export const getScorecard = (id: string, signal: AbortSignal) =>
   apiFetch<Scorecard>(`/matches/${encodeURIComponent(id)}/scorecard`, { signal });
+export const getPlayerProfile = (id: string, name: string, signal?: AbortSignal) =>
+  apiFetch<PlayerProfile>(`/matches/${encodeURIComponent(id)}/players/profile?name=${encodeURIComponent(name)}`, { signal });
