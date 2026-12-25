@@ -1,8 +1,8 @@
 # KRICKBUZZ LIVE — Architecture and Reviewer Guide
 
-This document explains the deployed product from the browser to storage, including the choices that keep score updates independent from AI availability. The diagrams describe the current implementation; they do not imply that every optional external integration is currently healthy.
+This document is the High-Level Design (HLD) and Low-Level Design (LLD) for KRICKBUZZ LIVE. It covers system boundaries, deployment, backend components, data ownership, sequence flows, failure recovery, security, and scaling limits. Diagrams describe the implementation; optional integrations and provider health are called out separately instead of being presented as guaranteed.
 
-## 1. System context
+## 1. HLD — system context and responsibilities
 
 ```mermaid
 flowchart LR
@@ -30,10 +30,15 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  subgraph Client[Fan device]
+  subgraph Client[Fan or operator device]
     SPA[React SPA · responsive dashboard · theme · PWA cache]
     AuthState[JWT session state]
     SPA --> AuthState
+  end
+  subgraph Vercel[Vercel edge deployment]
+    Static[Static React/Vite assets]
+    Rewrite[HTTPS /api rewrite]
+    Static --> SPA
   end
   subgraph Render[Render web service]
     Spring[Spring Boot 3 · Java 21 · REST and app shell]
@@ -47,8 +52,9 @@ flowchart TB
   DB[(PostgreSQL · source of truth)]
   KV[(Redis-compatible Key Value · optional fanout/cache)]
   LLM[Configured AI provider · external dependency]
-  SPA <-->|HTTPS app shell and API| Spring
-  SPA <-->|Same-origin WSS| Ws
+  SPA -->|HTTPS API request| Rewrite
+  Rewrite --> Spring
+  SPA <-->|Direct WSS /ws and /ws/chat| Ws
   Spring --> DB
   Sim --> DB
   Ws --> DB
@@ -58,7 +64,38 @@ flowchart TB
   Jobs --> DB
 ```
 
-Vercel serves the React/Vite client and rewrites HTTP API requests to the Render Spring Boot service. Browsers open the delivery and chat WebSockets directly against Render. The Render service also serves the app shell for same-origin/local deployment. Render provisions PostgreSQL and the Blueprint describes a private Redis-compatible Key Value service. PostgreSQL remains authoritative if Redis is unavailable. The demo simulator is designed for one active simulator writer, with a match-row lock to serialize concurrent delivery writes.
+Vercel serves the React/Vite client and rewrites HTTP API requests to the Render Spring Boot service. Browsers open delivery and chat WebSockets directly against Render; WebSocket upgrades do not use the Vercel HTTP rewrite. The Render service also serves the app shell for same-origin/local deployment. Render provisions PostgreSQL and the Blueprint describes a private Redis-compatible Key Value service. PostgreSQL remains authoritative if Redis is unavailable. A match-row lock serializes delivery writers; deployment must still keep only one automatic simulator leader to avoid intentionally generating multiple deliveries per tick.
+
+### HLD — container contract
+
+| Container | Runs where | Owns | Does not own |
+|---|---|---|---|
+| React/Vite PWA | Vercel static hosting | Responsive views, user actions, local theme, public offline score snapshot | Authorization decisions, score math, secrets, durable match state |
+| Spring Boot API | Render Docker web service | JWT checks, business rules, cricket state transitions, REST and WebSocket sessions, async work | Long-term durable records outside PostgreSQL |
+| PostgreSQL | Render managed database | Users, matches, sequence log, score snapshots, predictions, chat, roster/profile data and job state | Low-latency cross-instance wake-up delivery |
+| Redis-compatible service | Render private Key Value, optional | Pub/Sub wake-up hints and rebuildable cache entries | Authoritative event history or score correctness |
+| AI providers | External OpenRouter/Groq/Gemini/OpenAI endpoints | Optional constrained wording, commentary style and moderation classification | Match facts, final statistical calculations or permissions |
+
+### HLD — request and event topology
+
+```mermaid
+flowchart LR
+  Browser[Browser / PWA]
+  Vercel[Vercel static assets + HTTP rewrite]
+  API[Spring REST controllers]
+  WS[Spring WebSocket hub]
+  Services[Auth / delivery / prediction / chat / AI services]
+  PG[(PostgreSQL source of truth)]
+  Redis[(Redis Pub/Sub + cache)]
+  Provider[AI provider chain]
+  Browser -->|GET/POST /api/*| Vercel --> API
+  Browser <-->|WSS /ws, /ws/chat| WS
+  API --> Services
+  Services <-->|transactions and ordered reads| PG
+  Services -. event hints .-> Redis
+  Redis -. other-instance wake-up .-> WS
+  Services -. facts or constrained prompts .-> Provider
+```
 
 ## 3. Backend layers and responsibilities
 
@@ -91,6 +128,51 @@ flowchart TB
 | AI integration | `ai/` | Request constrained wording from the configured provider using server-verified match facts; process commentary asynchronously. |
 
 The REST contract is documented in [docs/API.md](docs/API.md). Local and hosted configuration variables are described in [README.md](README.md) and `.env.example`.
+
+### LLD — component call graph
+
+```mermaid
+flowchart TB
+  subgraph Adapters[HTTP and socket adapters]
+    AuthC[AuthController]
+    MatchC[Match / scorecard / prediction controllers]
+    ChatC[ChatController]
+    AdminC[Admin controllers]
+    DeliveryWS[DeliverySocketHandler]
+    ChatWS[ChatSocketHandler]
+  end
+  Security[SecurityConfig + JWT filter]
+  AuthS[AuthService + AdminBootstrap]
+  DeliveryS[DeliveryService]
+  PredictionS[PredictionService]
+  ChatS[ChatWriteService + moderation + rate limiter]
+  Facts[MatchFactsService + AskService]
+  Jobs[CommentaryWorker + InningsSummaryWorker]
+  Repos[Spring Data repositories + JdbcTemplate]
+  PG[(PostgreSQL)]
+  AI[GeminiClient provider chain]
+  Redis[Redis notifier/cache]
+  Adapters --> Security
+  Security --> AuthS
+  Security --> DeliveryS
+  Security --> PredictionS
+  Security --> ChatS
+  Security --> Facts
+  DeliveryS --> Repos
+  PredictionS --> Repos
+  ChatS --> Repos
+  Facts --> Repos
+  Repos --> PG
+  DeliveryWS --> PG
+  ChatWS --> PG
+  Jobs --> Repos
+  Jobs --> AI
+  ChatS --> AI
+  DeliveryS -. wake-up .-> Redis
+  Redis -. wake-up .-> DeliveryWS
+```
+
+Controllers validate and map DTOs; service methods own transaction boundaries and domain decisions. The WebSocket layer sends committed state and can reread PostgreSQL when a wake-up is missing. The AI client is an adapter, not a repository: the database supplies facts before any provider request.
 
 ## 4. Domain/data model
 
@@ -160,6 +242,11 @@ erDiagram
     int batting_order PK
     int bowling_order
     string name
+    string photo_url
+    int career_matches
+    int career_runs
+    int career_wickets
+    int career_catches
   }
   INNINGS_SUMMARY {
     uuid id PK
@@ -173,7 +260,20 @@ erDiagram
   }
 ```
 
-`balls` is an append-only delivery history for the demo match. Each delivery has a match-scoped increasing `sequence_number` and a score snapshot. Unique database constraints protect sequence and prediction idempotency. Prediction identity includes match cycle, innings and over, so a repeating demo cycle does not collide with an earlier cycle. Chat and AI job state persist in PostgreSQL. Player batting/bowling orders are stored in `match_players`; generated innings highlights are stored in `innings_summaries`. Flyway versions the schema (`V1`–`V10` in the current project).
+`balls` is an append-only delivery history for the demo match. Each delivery has a match-scoped increasing `sequence_number` and score snapshot. It also records batter, non-striker, bowler, dismissal and an optional fielder for manually entered caught dismissals. Unique database constraints protect sequence and prediction idempotency. Prediction identity includes match cycle, innings and over, so a repeating demo cycle does not collide with an earlier cycle. Chat and AI job state persist in PostgreSQL. Player batting/bowling orders and admin-entered profile fields are stored in `match_players`; generated innings highlights are stored in `innings_summaries`. Flyway versions the schema (`V1`–`V15` in the current project).
+
+### LLD — important constraints and indexes
+
+| Invariant/query | Database protection |
+|---|---|
+| One event sequence per match | `uq_balls_match_sequence (match_id, sequence_number)` |
+| One prediction per fan, cycle, innings and over | `uq_prediction_user_over` unique index |
+| One summary job per innings | `uq_innings_summary (match_id, cycle_number, innings_number)` |
+| Chat history by match and time | `idx_chat_messages_match_created` |
+| Commentary work claiming | `idx_commentary_jobs_pending (status, next_attempt_at)` |
+| Stored catch attribution lookup | Partial `idx_balls_match_cycle_fielder` where `fielder_name IS NOT NULL` |
+
+The migration files, rather than this table, are the executable source of the schema. Flyway applies them before Hibernate validates the mapped schema.
 
 ## 5. Live delivery path and replay
 
@@ -201,6 +301,28 @@ sequenceDiagram
 Each socket stores its own last-sent sequence cursor. On connection, `/ws?matchId=demo&since=N` reads durable rows after `N`; sending a wake-up only prompts a database read. Redis carries notification hints, never score data. A periodic PostgreSQL reconciliation (one-second interval) catches missed Redis messages and supports operation during a Redis outage. A client reconnects with the last sequence it processed, then receives subsequent events in database order. Do not use only the current snapshot as a replay source.
 
 The initial browser load fetches a snapshot, then opens the socket from the snapshot's last sequence. Any balls committed in between are replayed. Both automatic and manual deliveries pass through the same locked service and persistence path. The admin must pause automatic simulation before recording a manual delivery.
+
+### LLD — reconnect race and duplicate protection
+
+```mermaid
+sequenceDiagram
+  participant UI as Browser
+  participant Hub as DeliverySocketHandler
+  participant PG as PostgreSQL
+  participant Signal as Local/Redis wake-up
+  UI->>Hub: connect /ws?matchId=demo&since=H
+  Hub->>Hub: register subscriber at cursor H
+  Hub->>PG: query committed balls where seq > H, ascending
+  Note over Hub,PG: A new ball H+1 may commit during this replay
+  PG-->>Hub: H+1...K (bounded ordered page)
+  Hub-->>UI: send H+1...K serially; advance cursor after send
+  Signal->>Hub: wake-up at head K+1
+  Hub->>PG: reread after subscriber cursor
+  Hub-->>UI: send only rows after K
+  Note over UI,PG: Duplicate/overlap notifications cause a cursor reread, not duplicate sequence output
+```
+
+One subscriber has one cursor and one in-flight send flag. Contiguous events can use the committed DTO directly; a gap, reconnect, or periodic reconciliation reads PostgreSQL. After a send, the handler compares the cursor with the highest signaled head and catches up again if a newer event arrived while the subscriber was busy. The database uniqueness constraint prevents two persisted balls from sharing a match sequence. This preserves order and replay; it does not promise delivery while a client is disconnected.
 
 ### Cricket state rules
 
@@ -232,6 +354,32 @@ Signup does not accept a role and always creates `FAN`. The operator account is 
 ## 7. Predictions and leaderboard
 
 Prediction writes lock the match row before determining the active/upcoming over. A fan submits one bucket (`0-5`, `6-10`, `11+`) per match cycle, innings and over. Once that over begins, writes are rejected as locked. After the over is complete, stored deliveries determine actual total runs and the server awards 10 points for the exact bucket, 3 for an adjacent bucket and 0 otherwise. An over skipped by an innings ending early is settled as `VOID` and excluded from leaderboard totals. A database uniqueness constraint is the final duplicate guard.
+
+```mermaid
+sequenceDiagram
+  participant Fan
+  participant API as PredictionController
+  participant Service as PredictionService
+  participant PG as PostgreSQL
+  participant Ball as Delivery transaction
+  Fan->>API: POST {innings, over, bucket} + JWT
+  API->>Service: submit(match, user, target, bucket)
+  Service->>PG: lock match row
+  Service->>PG: read latest ball / calculate next open over
+  alt target over already started or closed
+    Service-->>Fan: 409 conflict
+  else target is open
+    Service->>PG: insert prediction (unique user/match/cycle/innings/over)
+    PG-->>Fan: receipt with lock time
+  end
+  Ball->>PG: commit final delivery of over
+  Ball->>Service: settle pending predictions in same transaction
+  Service->>PG: sum stored ball runs and write points/status
+  Fan->>API: GET leaderboard
+  API->>PG: aggregate awarded points and correct counts
+```
+
+The match lock coordinates prediction writes with simulator/manual delivery transitions. The unique index remains the final defense against concurrent duplicate requests. Leaderboard totals are computed from settled persisted predictions, not browser state.
 
 ## 8. Chat flow and moderation
 
@@ -267,6 +415,76 @@ The rate check uses PostgreSQL advisory locking and a sliding time window, so co
 
 **Innings summaries:** completion queues a persisted summary job with match/innings facts; a worker requests three highlights. This integration is also subject to provider quota and availability.
 
+### LLD — Ask the Match grounding boundary
+
+```mermaid
+sequenceDiagram
+  participant Fan
+  participant Ask as AskController/AskService
+  participant Facts as MatchFactsService
+  participant PG as PostgreSQL
+  participant Chain as GeminiClient provider chain
+  Fan->>Ask: POST {question}
+  Ask->>Facts: classify scope and requested cricket facts
+  Facts->>PG: aggregate runs, wickets, overs, run rate and player figures
+  PG-->>Facts: verified facts plus cycle/innings context
+  Facts-->>Ask: fact values, or explicit no-data state
+  alt supported facts available and provider available
+    Ask->>Chain: question + verified facts only
+    Chain-->>Ask: constrained answer template
+    Ask->>Ask: validate placeholders against fact keys
+  else provider unavailable or unsupported question
+    Ask->>Ask: render verified-stat fallback or safe no-data refusal
+  end
+  Ask-->>Fan: {answer}
+```
+
+The model does not query PostgreSQL and is not trusted to calculate statistics. Facts are aggregated server-side first; returned wording is constrained and checked. The database fallback is visibly different from AI wording in the commentary status. At the 25 Dec live check, providers were rate-limited, so the data answer path worked but generated wording was not confirmed.
+
+### LLD — asynchronous commentary worker
+
+```mermaid
+sequenceDiagram
+  participant Delivery as DeliveryService
+  participant PG as PostgreSQL
+  participant Worker as CommentaryWorker
+  participant AI as GeminiClient provider chain
+  participant Read as Commentary API/UI
+  Delivery->>PG: commit ball and queued commentary job
+  Delivery-->>Read: ball WebSocket publish proceeds independently
+  Worker->>PG: claim a bounded batch of pending jobs
+  Worker->>AI: send verified per-ball facts and allowed style labels
+  alt provider returns valid labels
+    AI-->>Worker: structured style labels
+    Worker->>PG: render server-owned names/numbers; mark DONE
+  else all providers unavailable / invalid / timeout
+    Worker->>PG: persist verified-data fallback or retry status
+  end
+  Read->>PG: fetch lines and status by ball sequence
+```
+
+The scoreboard's transaction and socket fanout never wait on this worker. The current worker batches ten balls per provider request, uses a single bounded executor and persists job status. Quota limits can still mean the line is a score-based fallback rather than LLM output.
+
+### HLD/LLD — win probability path and training boundary
+
+```mermaid
+flowchart LR
+  Admin[ADMIN with training token]
+  CSV[Historical match CSV]
+  Validate[Validate columns, classes and match groups]
+  Split[Chronological match-level train/validation split]
+  Train[Train logistic chase model]
+  PG[(ml_training_samples)]
+  Live[Current score, wickets, legal balls and target]
+  Estimate[WinProbabilityService]
+  Output[Probability + method + sample count + Brier + sequence]
+  Admin -->|multipart upload| CSV --> Validate --> Split --> Train --> PG
+  Live --> Estimate
+  PG --> Estimate --> Output
+```
+
+The service returns `insufficient_data` when there are not enough completed decisive demo cycles or uploaded historical matches. A prediction must include its method, training count, validation Brier score and delivery sequence. Demo-simulator history is not representative of real teams; it is not presented as an accurate real-match model. No accuracy is claimed without a sufficiently sized independent chronological test set.
+
 ## 10. Frontend architecture and accessibility
 
 React pages cover home, match centre, match detail, auth and protected admin panel. Hooks keep match fetch, sequence-aware WebSocket delivery and API health separate from presentation. The UI includes loading, error and empty states, keyboard-operable controls, labelled inputs, status text and responsive layouts. Dark/light theme preference is handled in the browser. The PWA has a web manifest, an install affordance, a service worker and an app-shell cache. The worker network-first caches public demo snapshot/scorecard/ball/commentary GET responses; when offline, the saved score can be shown, while chat, predictions and new live updates require a network. Cache contents are public demo data, never auth tokens or private API responses.
@@ -285,7 +503,34 @@ Production has previously reported AI-provider `429` and Redis connection errors
 
 ## 12. Scaling path and known limits
 
-For multiple API instances, keep PostgreSQL as the durable log, use Redis Pub/Sub only for cross-instance wake-ups, and retain replay/reconciliation. A production smoke run opened 50 simultaneous WebSocket clients and measured a **665 ms first-client-to-p95 fanout spread** for one delivery. This is a point-in-time sample and does not measure commit-to-first-client time, sustained throughput, or 100,000-fan capacity. At much higher fan counts, likely pressure points are WebSocket connection memory/file descriptors, per-client socket writes, PostgreSQL read/connection load for many distinct cursors, and single-instance simulator/worker throughput. Scale with measured capacity: multiple stateless API instances, adequately sized Redis, PostgreSQL pool/read planning, bounded broadcast batches and queue workers, and production-like load tests.
+For multiple API instances, keep PostgreSQL as the durable log, use Redis Pub/Sub only for cross-instance wake-ups, and retain replay/reconciliation. The 25 Dec production smoke run opened 50 simultaneous WebSocket clients over four deliveries: maximum server-adjusted delivery lag was **275 ms**, and first-to-last client spread was **119 ms**. Reconnect replay delivered two missed events in order. These are point-in-time results; they do not measure sustained throughput, multi-instance Redis behavior, 100/250/500 production clients, or 100,000-fan capacity. Local 50/100/250/500 runs varied and one 250-client run exceeded one second. At higher fan counts, likely pressure points are WebSocket memory/file descriptors, per-client socket writes, PostgreSQL reads/connection pool, and single-instance simulator/worker throughput. Scale only after production-like tests: multiple stateless API instances, sized Redis, reviewed PostgreSQL indexes/pool, bounded dispatch and queues, and simulator leader control.
+
+### HLD — scaling and single-writer topology
+
+```mermaid
+flowchart TB
+  subgraph Instances[API instances — target topology, not a measured production claim]
+    A1[API + WS instance A]
+    A2[API + WS instance B]
+  end
+  Leader[Single active simulator leader]
+  PG[(PostgreSQL event log and match lock)]
+  Redis[(Redis Pub/Sub hints)]
+  Fans[Fan sockets connected to either instance]
+  Leader -->|serialized delivery transaction| PG
+  PG -->|durable replay/reconciliation| A1
+  PG -->|durable replay/reconciliation| A2
+  A1 <--> Redis
+  A2 <--> Redis
+  A1 --> Fans
+  A2 --> Fans
+```
+
+Redis is an acceleration layer, not the ownership mechanism for delivery order. PostgreSQL transactions and `uq_balls_match_sequence` protect the log. A true multi-instance deployment also needs a single active simulator leader; match-row serialization prevents conflicting writes but by itself does not ensure only one simulator schedules a write each tick. Two-instance fanout has design support and local tooling, but the public 50-client result above is not proof of two-instance operation.
+
+### Operational signals
+
+`GET /api/health` reports the basic API contract, not every dependency's readiness. `GET /api/ai/status` and `/api/ai/providers` expose sanitized provider health and cooldowns. Micrometer registers active delivery WebSocket connections, sent delivery counts and delivery lag; the project contains repeatable live and load scripts. Health `200` does not prove Redis, provider quota, or multi-instance fanout is healthy.
 
 ## 13. Reviewer walkthrough map
 
@@ -301,18 +546,17 @@ See [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) for a timed presentation outline.
 
 ## 14. Live verification snapshot and repeatable checks
 
-The public implementation was checked on **23 December 2026**. Results below are point-in-time evidence, not an availability promise:
+The public implementation was checked on **25 December 2026**. Results below are point-in-time evidence, not an availability promise:
 
 | Flow | Observed result |
 |---|---|
-| HTTP | `/api/health`, `/api/matches`, `/api/matches/demo/scorecard`, `/balls`, `/commentary`, `/leaderboard`, `/chat`, `/prediction-window`, `/ask` and `/api/ai/status` responded during smoke runs. Ask returned a PostgreSQL-derived fact but labelled AI wording unavailable. |
-| Live delivery | One 50-client run delivered the same increasing sequence to every client; first-client-to-p95 spread was 665 ms. |
-| Reconnect | After a 5.6-second disconnected interval, the socket replayed two missed ball sequences in increasing order. |
-| Chat read | GET returned stored messages and `/ws/chat` returned its initial snapshot. Anonymous POST correctly returned `401`. A signed-in message write and its broadcast were not exercised in the read-only check. |
-| Auth | Auth service/JWT behavior has unit coverage. The latest production smoke run skipped FAN login because no disposable test account credentials were supplied, so production FAN-versus-ADMIN behavior was not confirmed there. |
-| Predictions | Window and leaderboard GETs responded. Authenticated create, duplicate, lock and settlement were not run against production. |
-| AI | Provider status reported Groq configured but rate-limited. The service returned its verified-facts Ask fallback; this is not AI-generated wording. |
-| PWA | Service-worker offline logic has three passing automated tests. The current production review did not perform a browser-level offline session. |
+| HTTP and live feed | Vercel shell, API health, match scorecard, player profile and database replay returned `200`; replay was ascending. |
+| 50-client WebSocket | Four consecutive deliveries reached 50 clients; max server-adjusted lag `275 ms`, max first-to-last spread `119 ms`. |
+| Reconnect | Two missed deliveries replayed in order and the socket resumed at the following sequence. |
+| Auth protection | Anonymous ADMIN request returned `401`. FAN login/403 was skipped because no disposable production test account was supplied. |
+| Predictions/chat | Prediction window, leaderboard and chat reads returned `200`. Production writes/moderation were skipped to avoid creating test records without a disposable account. CI integration covers database, moderation, rate limit and socket paths. |
+| AI | Top-scorer response came from recorded stats. Unsupported future question got a safe no-data response; the smoke script's exact-string check reported a wording mismatch. OpenRouter, Groq and Gemini were rate-limited during the check, so live LLM wording was not verified. |
+| CI/PWA | GitHub run `51773483641` passed Postgres/Redis integration, backend tests, frontend checks/build, dependency checks and PWA tests. Its optional live job was skipped because its repository variables/secrets were not configured. |
 
 Run the public live checks from `frontend`:
 
@@ -322,4 +566,4 @@ npm run test:live
 
 The default is read-only and opens 50 WebSocket connections, waits for a fresh sequence, tests API replay and reconnect replay, and reports an AI-provider warning if status is rate-limited. To test FAN login and ADMIN denial, set `LIVE_TEST_EMAIL` and `LIVE_TEST_PASSWORD` to a disposable fan account. To additionally test one prediction, duplicate rejection, one chat write and its WebSocket broadcast, set `LIVE_ALLOW_WRITES=true`; this permanently adds one prediction and one labelled chat message to the live database. See [docs/LIVE_SMOKE_CHECK.md](docs/LIVE_SMOKE_CHECK.md) before enabling writes.
 
-Local automated verification on the same project snapshot: Maven ran 41 tests with 0 failures and 0 errors; two opt-in PostgreSQL/provider integration tests were skipped. PWA tests ran 3/3 successfully and the frontend production build passed. The opt-in integration suite needs a fresh disposable PostgreSQL database and must not be run against production.
+Local `npm run test:live` is read-only by default. It opens 50 WebSockets, checks four new sequences, replays gaps and probes public APIs. Authenticated login requires a disposable FAN account. `LIVE_ALLOW_WRITES=true` additionally writes one prediction and one labelled chat message to production; do not enable it unless those records are acceptable. CI's Postgres/Redis integration uses disposable service containers. No live API keys or auth tokens are required by the read-only check.
