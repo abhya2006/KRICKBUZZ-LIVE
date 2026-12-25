@@ -1,4 +1,4 @@
-import { Activity, Wifi, WifiOff, Gauge, CircleDot } from 'lucide-react';
+import { Activity, Wifi, WifiOff, Gauge, CircleDot, Sparkles } from 'lucide-react';
 import type { CricketMatch } from '../api/matches';
 import { useDeliveryStream } from '../hooks/useDeliveryStream';
 import { PredictionPanel } from './PredictionPanel';
@@ -62,6 +62,11 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
       <div className="broadcast-stadium-art"><StadiumIllustration /></div>
       <div className="broadcast-top">
         <span className="broadcast-live"><span className="live-dot animate-pulse-live" /> LIVE MATCH CENTRE</span>
+        <Link to={`/matches/${encodeURIComponent(match.id)}/ask`}
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-pitch-300/50 bg-pitch-400 px-4 py-2 text-xs font-extrabold uppercase tracking-wide text-night-950 shadow-lg shadow-pitch-400/20 transition hover:-translate-y-0.5 hover:bg-pitch-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-300"
+          aria-label="Ask the Match AI about this match">
+          <Sparkles size={15} aria-hidden="true" /> Ask the Match
+        </Link>
         <span role="status" className={'broadcast-connection ' + (status === 'connected' ? 'connection-online' : 'connection-waiting')}>
           {online && status === 'connected' ? <Wifi size={15} /> : <WifiOff size={15} />}
           {!online ? 'Offline · saved scorecard' : status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Reconnecting'}
@@ -124,12 +129,6 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
       </section>
       <aside className="min-w-0 space-y-5">
         <ChatPanel matchId={match.id} />
-        <Link to={`/matches/${encodeURIComponent(match.id)}/ask`} className="surface surface-hover block p-5" aria-label="Open Ask the Match">
-          <span className="panel-kicker">MATCH AI</span>
-          <span className="mt-1 flex items-center gap-2 font-display text-xl font-bold uppercase text-white"><Activity size={18} className="text-pitch-400" /> Ask the Match</span>
-          <span className="mt-2 block text-sm text-slate-400">Get verified answers about this innings, score and top scorer.</span>
-          <span className="mt-3 inline-flex text-sm font-semibold text-pitch-300">Open assistant <span aria-hidden="true" className="ml-1">→</span></span>
-        </Link>
         <PredictionPanel matchId={match.id} windowKey={latest
           ? `${latest.cycle}:${latest.innings}:${latest.overNumber}:${latest.legal && latest.legalBalls % 6 === 0}`
           : 'waiting'} />
