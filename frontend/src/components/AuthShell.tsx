@@ -22,12 +22,6 @@ const HIGHLIGHTS = [
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
   return (
     <section className="relative overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 pitch-grid" aria-hidden="true" />
-      <div
-        className="pointer-events-none absolute -top-24 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-pitch-500/20 blur-[110px]"
-        aria-hidden="true"
-      />
-
       <div className="relative mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1fr] lg:items-stretch lg:gap-10 lg:px-8 lg:py-16">
         {/* Brand panel */}
         <aside className="surface relative hidden overflow-hidden p-10 lg:flex lg:flex-col lg:justify-between">

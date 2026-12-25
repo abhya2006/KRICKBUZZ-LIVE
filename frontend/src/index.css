@@ -709,3 +709,86 @@
   .score-line { gap: .8rem; }
   .score-stat { padding: .58rem .7rem; }
 }
+
+/* Clean broadcast theme: solid surfaces, no decorative motion or grid textures. */
+*,
+*::before,
+*::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+body {
+  background: #091525 !important;
+  background-image: none !important;
+  background-attachment: initial;
+}
+body::before { content: none !important; }
+.text-gradient-pitch {
+  background: none !important;
+  color: #72e69e !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+.sticky {
+  background: #091525 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.pitch-grid { background: none !important; }
+.surface {
+  background: #112238 !important;
+  border-color: #26394e !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .14) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.surface-hover:hover { background: #162b42 !important; border-color: #35516a !important; }
+.home-feature {
+  background: #10243a !important;
+  border-color: #294259 !important;
+  box-shadow: none !important;
+}
+.home-feature::after,
+.home-feature-art,
+.home-match-card-glow,
+.broadcast-hero::before,
+.broadcast-hero::after,
+.broadcast-stadium-art { display: none !important; }
+.home-match-card {
+  background: #152b40 !important;
+  border-color: #304a61 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.home-card-spark { box-shadow: none !important; }
+.home-matchup > b { animation: none !important; }
+.fixture-card:hover,
+.player-card:hover { transform: none !important; }
+.broadcast-hero {
+  background: #10243a !important;
+  border-color: #2c4a5a !important;
+  box-shadow: none !important;
+}
+.live-dot,
+.player-live-dot { animation: none !important; box-shadow: none !important; }
+.score-line,
+.ball-arrival { animation: none !important; }
+.theme-toggle { transition: none !important; }
+
+:root[data-theme="light"] body {
+  background: #edf2f7 !important;
+  background-image: none !important;
+}
+:root[data-theme="light"] .text-gradient-pitch { color: #11623b !important; }
+:root[data-theme="light"] .sticky { background: #edf2f7 !important; }
+:root[data-theme="light"] .surface {
+  background: #fff !important;
+  border-color: #d5dee8 !important;
+  box-shadow: 0 6px 18px rgba(24, 46, 74, .07) !important;
+}
+:root[data-theme="light"] .surface-hover:hover { background: #f7fafc !important; border-color: #b8c8d8 !important; }
+:root[data-theme="light"] .home-feature,
+:root[data-theme="light"] .broadcast-hero { background: #e5edf3 !important; border-color: #c9d7e3 !important; }
+:root[data-theme="light"] .home-match-card { background: #fff !important; border-color: #d5dee8 !important; }

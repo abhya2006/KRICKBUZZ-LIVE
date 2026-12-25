@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Activity, ArrowRight, CalendarDays, MapPin, MessageCircle, Radio, Sparkles, Trophy } from 'lucide-react';
 import { useMatchData } from '../hooks/useMatchData';
-import { StadiumIllustration } from '../components/StadiumIllustration';
 import { LiveScoreboard } from '../components/LiveScoreboard';
 
 export function Home() {
@@ -11,10 +10,9 @@ export function Home() {
 
   return <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
     <section className="home-feature">
-      <div className="home-feature-art" aria-hidden="true"><StadiumIllustration /></div>
       <div className="home-feature-copy relative z-10 max-w-2xl">
         <p className="panel-kicker flex items-center gap-2">
-          {featured?.status === 'LIVE' ? <span className="live-dot animate-pulse-live" /> : <Radio size={15} />}
+          {featured?.status === 'LIVE' ? <span className="live-dot" /> : <Radio size={15} />}
           {featured?.status === 'LIVE' ? 'Live from the match centre' : 'Cricket match centre'}
         </p>
         <h1 className="font-display mt-4 text-5xl font-extrabold uppercase leading-[.92] text-white sm:text-7xl">
@@ -32,7 +30,7 @@ export function Home() {
         <div className="home-match-card-glow" aria-hidden="true" />
         <div className="relative z-10">
           <div className="flex items-center justify-between gap-3">
-            <span className="home-card-label"><span className={featured?.status === 'LIVE' ? 'live-dot animate-pulse-live' : 'home-card-spark'} />
+            <span className="home-card-label"><span className={featured?.status === 'LIVE' ? 'live-dot' : 'home-card-spark'} />
               {featured?.status === 'LIVE' ? 'Now on the pitch' : featured ? 'Featured fixture' : 'Inside Krickbuzz'}</span>
             {featured && <span className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">{featured.format}</span>}
           </div>
@@ -68,8 +66,7 @@ export function Home() {
         : data === null ? <p role="status" className="surface p-6 text-slate-300">Loading matches…</p>
         : matches.length === 0 ? <p className="surface p-6 text-slate-300">No matches available yet.</p>
         : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {matches.map((match, index) => <Link key={match.id} to={'/matches/' + encodeURIComponent(match.id)} className="surface surface-hover fixture-card block p-5 sm:p-6"
-            style={{ animationDelay: `${Math.min(index, 7) * 70}ms` }}>
+          {matches.map((match) => <Link key={match.id} to={'/matches/' + encodeURIComponent(match.id)} className="surface surface-hover fixture-card block p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <span className="chip border-pitch-400/25 bg-pitch-400/10 text-pitch-200">{match.status === 'LIVE' && <span className="live-dot" />}{match.status === 'SCHEDULED' ? 'Upcoming' : match.status}</span>
               <span className="text-xs font-bold text-slate-400">{match.format}</span>

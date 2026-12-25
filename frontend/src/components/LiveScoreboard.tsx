@@ -7,7 +7,6 @@ import { Link } from 'react-router-dom';
 import { MatchScorecard } from './MatchScorecard';
 import { InningsSummaryPanel } from './InningsSummaryPanel';
 import { WinProbability } from './WinProbability';
-import { StadiumIllustration } from './StadiumIllustration';
 import { getCommentary, type CommentaryLine } from '../api/ai';
 import { useEffect, useState } from 'react';
 
@@ -59,9 +58,8 @@ export function LiveScoreboard({ match }: { match: CricketMatch }) {
 
   return <section className="mt-5 space-y-5" aria-label="Live match dashboard">
     <div className="broadcast-hero">
-      <div className="broadcast-stadium-art"><StadiumIllustration /></div>
       <div className="broadcast-top">
-        <span className="broadcast-live"><span className="live-dot animate-pulse-live" /> LIVE MATCH CENTRE</span>
+        <span className="broadcast-live"><span className="live-dot" /> LIVE MATCH CENTRE</span>
         <Link to={`/matches/${encodeURIComponent(match.id)}/ask`}
           className="inline-flex min-h-10 items-center gap-2 rounded-full border border-pitch-300/50 bg-pitch-400 px-4 py-2 text-xs font-extrabold uppercase tracking-wide text-night-950 shadow-lg shadow-pitch-400/20 transition hover:-translate-y-0.5 hover:bg-pitch-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pitch-300"
           aria-label="Ask the Match AI about this match">

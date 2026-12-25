@@ -10,7 +10,7 @@ interface LogoProps {
 export function Logo({ compact = false, className = '' }: LogoProps) {
   return (
     <Link to="/" className={`group inline-flex items-center gap-2.5 ${className}`} aria-label="KRICKBUZZ LIVE — home">
-      <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-pitch-300 to-pitch-600 shadow-[0_0_24px_-4px_rgba(16,185,129,0.75)] transition group-hover:scale-105">
+      <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-pitch-600">
         <svg viewBox="0 0 32 32" className="h-6 w-6" aria-hidden="true">
           <circle cx="16" cy="16" r="11" fill="#030816" />
           <path
@@ -29,7 +29,7 @@ export function Logo({ compact = false, className = '' }: LogoProps) {
             strokeDasharray="1.2 1.6"
           />
         </svg>
-        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-ball-red ring-2 ring-night-900 animate-pulse-live" />
+        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-ball-red ring-2 ring-night-900" />
       </span>
 
       {!compact && (

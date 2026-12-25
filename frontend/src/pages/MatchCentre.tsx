@@ -19,7 +19,6 @@ export function MatchCentre() {
 
   return (
     <section className="relative overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 pitch-grid" aria-hidden="true" />
       <header className="relative border-b border-white/5 bg-night-950/40">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
           <span className="chip border-pitch-400/30 bg-pitch-400/10 text-pitch-200"><Tv size={14} /> Broadcast centre</span>
