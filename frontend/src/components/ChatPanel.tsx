@@ -8,6 +8,15 @@ import { Link } from 'react-router-dom';
 interface ChatMessage { id: string; username: string; content: string; createdAt: string }
 const chronological = (items: ChatMessage[]) => [...items].sort((a, b) =>
   Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
+const mergeMessages = (current: ChatMessage[], incoming: unknown): ChatMessage[] => {
+  const batch = Array.isArray(incoming) ? incoming : [incoming];
+  const valid = batch.filter((item): item is ChatMessage => !!item && typeof item === 'object'
+    && typeof (item as ChatMessage).id === 'string' && typeof (item as ChatMessage).content === 'string'
+    && typeof (item as ChatMessage).createdAt === 'string');
+  const byId = new Map(current.map(message => [message.id, message]));
+  valid.forEach(message => byId.set(message.id, message));
+  return chronological([...byId.values()]).slice(-50);
+};
 
 export const ChatPanel = memo(function ChatPanel({ matchId }: { matchId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -34,7 +43,7 @@ export const ChatPanel = memo(function ChatPanel({ matchId }: { matchId: string 
         if (!active) return;
         try {
           const data: unknown = JSON.parse(event.data);
-          if (Array.isArray(data)) setMessages(chronological(data as ChatMessage[]).slice(-50));
+          setMessages(current => mergeMessages(current, data));
         } catch { socket?.close(); }
       };
       socket.onerror = () => socket?.close();
@@ -55,7 +64,7 @@ export const ChatPanel = memo(function ChatPanel({ matchId }: { matchId: string 
     setSending(true); setError('');
     try {
       const saved = await apiFetch<ChatMessage>(`/matches/${encodeURIComponent(matchId)}/chat`, { method: 'POST', body: { text: content } });
-      setMessages(current => chronological([...current.filter(message => message.id !== saved.id), saved]).slice(-50));
+      setMessages(current => mergeMessages(current, saved));
       setText('');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Message could not be sent.'); }
     finally { setSending(false); }
