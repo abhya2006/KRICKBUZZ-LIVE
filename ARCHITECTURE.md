@@ -58,7 +58,7 @@ flowchart TB
   Jobs --> DB
 ```
 
-The Render image packages the React app inside Spring Boot. The submission origin serves the app shell, REST API, ball WebSocket and chat WebSocket. The previous Vercel origin redirects browser traffic to Render. Render provisions PostgreSQL and the Blueprint describes a private Redis-compatible Key Value service. PostgreSQL remains authoritative if Redis is unavailable. The demo simulator is designed for one active simulator writer, with a match-row lock to serialize concurrent delivery writes.
+Vercel serves the React/Vite client and rewrites HTTP API requests to the Render Spring Boot service. Browsers open the delivery and chat WebSockets directly against Render. The Render service also serves the app shell for same-origin/local deployment. Render provisions PostgreSQL and the Blueprint describes a private Redis-compatible Key Value service. PostgreSQL remains authoritative if Redis is unavailable. The demo simulator is designed for one active simulator writer, with a match-row lock to serialize concurrent delivery writes.
 
 ## 3. Backend layers and responsibilities
 

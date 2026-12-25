@@ -10,21 +10,22 @@ The Vercel client is an installable PWA. After opening the demo match online, th
 
 The [Vercel deployment](https://krickbuzz-live.vercel.app/) serves the app. The [Render deployment](https://krickbuzz-api.onrender.com) serves the API, [health endpoint](https://krickbuzz-api.onrender.com/api/health), database-backed simulator and WebSocket. The browser connects WebSockets directly to Render; Vercel handles the app and HTTP API rewrites. The [GitHub repository](https://github.com/abhya2006/KRICKBUZZ-LIVE) contains the build and deployment configuration.
 
-### Previous live verification — 23 December 2026
+### Live verification — 25 December 2026
 
 | Check | Result |
 |---|---|
-| Vercel app and API health | App responded; `GET /api/health` returned `200` and `{"status":"ok"}`. |
-| Match data and replay | Demo match, scorecard, commentary, leaderboard and chat read APIs returned `200`; ball replay returned ascending sequences. |
-| 50 live WebSocket clients | All clients received the same next sequence. First-client-to-p95 fanout spread measured **665 ms** in the latest recorded run. This is fanout spread, not a commit-to-first-client latency guarantee. |
-| Reconnect replay | Two balls missed during a disconnect were delivered in increasing sequence order after reconnect. |
-| Chat WebSocket read | `/ws/chat?matchId=demo` connected and returned a snapshot. An authenticated message write was not part of the read-only check. |
-| AI provider | The prior live deployment reported Groq rate limiting. OpenRouter support is now implemented in source; it is not live until its server-side API key is configured and deployed. |
-| Authenticated flows | Fan login and authenticated prediction/chat writes were skipped because this check used no test fan credentials. |
+| Vercel app and API health | Vercel app returned `200`; `GET /api/health` returned `200` and `{"status":"ok"}`. |
+| Match data, scorecard and replay | Demo match, scorecard and player profile returned `200`; PostgreSQL replay returned ascending sequence numbers. |
+| 50 live WebSocket clients | Four consecutive balls reached all 50 clients. Maximum server-adjusted delivery lag was **275 ms**; first-to-last client spread was **119 ms**. |
+| Reconnect replay | Two balls missed during disconnect replayed in order, then the stream resumed at the next sequence. |
+| Admin protection | Anonymous request to the admin simulator returned `401`. |
+| Ask the Match | A top-scorer question returned a recorded scorer and runs. An unsupported future question returned a safe no-data answer. The smoke script's exact refusal-text assertion did not match this valid wording; see AI status below. |
+| AI provider | OpenRouter and Groq reported `429` quota limits; Gemini also returned `429` during the check. Ask falls back to verified database facts and commentary falls back to clearly identified score-based text. AI-generated wording was not confirmed in this run. |
+| Authenticated writes | FAN login, prediction/chat writes and live moderation were not tested against production because no disposable test FAN credentials were supplied. |
 
 These are point-in-time results, not an uptime or sustained-load guarantee. Rerun `npm run test:live` for current results. Its default mode is read-only.
 
-### Local verification — 24 December 2026
+### CI and local verification — 25 December 2026
 
 | Check | Result |
 |---|---|
@@ -33,7 +34,8 @@ These are point-in-time results, not an uptime or sustained-load guarantee. Reru
 | Frontend production build | Passed. |
 | PWA checks | 3/3 passed. |
 | npm high-severity audit | 0 vulnerabilities. |
-| Current public 50-client run | **Not verified.** An earlier probe reported 9,294 ms, but a subsequent run detected client/server clock skew, so that latency number is not reliable. Reconnect replay passed; the current clock-calibrated probe must run after deploying this revision. |
+| Current public 50-client run | Passed on the deployed Vercel/Render origins: 275 ms maximum server-adjusted lag and 119 ms maximum fanout spread. |
+| GitHub Actions | Run `51773483641` passed backend PostgreSQL/Redis integration, dependency checks, frontend type check/build and PWA checks. Its optional live job was skipped because live-check repository secrets/variables were not configured. |
 
 The local 50/100/250/500 load matrix is repeatable via `npm run test:load:matrix`. Recent one-instance results varied: warm 50 max 77 ms; 100 max 658 ms; 250 max 1,540 ms (failed); 500 max 686 ms. The first 50-client run immediately after server startup also exceeded one second. These are local measurements, not claims about Render or Vercel.
 
@@ -121,7 +123,9 @@ Render retains existing web and Postgres compute plans when this Blueprint syncs
 
 | Date | Tool | Work |
 |---|---|---|
-| 24 Dec 2026 | OpenAI Codex | Compared the repository and deployment against the challenge brief, implemented fixes for the P0/P1 findings, and added regression checks. |
+| 24 Dec 2026 | OpenAI Codex | Reviewed the repository against the brief, fixed high-priority backend/frontend issues and added regression checks. |
+| 25 Dec 2026 | OpenAI Codex | Added clickable player profiles, admin-managed profile fields, current-match figures and fielder attribution; updated migrations and API docs. Ran Maven, frontend build and GitHub CI. |
+| Runtime AI | OpenRouter, Groq and Gemini | Server-side providers receive verified match facts for constrained Ask wording, asynchronous commentary and chat moderation. Provider calls can be rate-limited; the app then uses database-grounded answers and score-based commentary instead of presenting fallback text as generated AI. The 25 Dec live check encountered provider `429` responses. |
 
 ## Architecture
 
