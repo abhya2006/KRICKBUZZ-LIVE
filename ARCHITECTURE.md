@@ -19,7 +19,7 @@ flowchart LR
   Web -->|/api proxy| API
   Web <-->|WSS: /ws and /ws/chat| API
   API -->|durable match state| DB
-  API -.->|delivery wake-up hints; optional| Redis
+  API -.->|optional delivery wake-up hints| Redis
   Redis -.->|wake other instances| API
   API -->|async commentary, summaries, moderation, answer wording| AI
 ```
@@ -287,7 +287,7 @@ sequenceDiagram
   participant Hub as WebSocket handler
   participant Fan as Fan browser
   Sim->>API: produce/submit one outcome
-  API->>PG: lock match row; read last ball; calculate state
+  API->>PG: lock match row, read last ball, calculate state
   API->>PG: insert ball + snapshot + commentary job
   PG-->>API: commit
   API-->>Event: publish match and sequence hint
@@ -315,7 +315,7 @@ sequenceDiagram
   Hub->>PG: query committed balls where seq > H, ascending
   Note over Hub,PG: A new ball H+1 may commit during this replay
   PG-->>Hub: H+1...K (bounded ordered page)
-  Hub-->>UI: send H+1...K serially; advance cursor after send
+  Hub-->>UI: send H+1...K serially and advance cursor after each send
   Signal->>Hub: wake-up at head K+1
   Hub->>PG: reread after subscriber cursor
   Hub-->>UI: send only rows after K
@@ -456,7 +456,7 @@ sequenceDiagram
   Worker->>AI: send verified per-ball facts and allowed style labels
   alt provider returns valid labels
     AI-->>Worker: structured style labels
-    Worker->>PG: render server-owned names/numbers; mark DONE
+    Worker->>PG: render server-owned names and numbers then mark DONE
   else all providers unavailable / invalid / timeout
     Worker->>PG: persist verified-data fallback or retry status
   end
