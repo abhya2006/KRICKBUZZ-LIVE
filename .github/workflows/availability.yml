@@ -1,0 +1,48 @@
+name: Live match availability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '3-59/6 * * * *'
+
+permissions: {}
+concurrency: live-match-availability
+
+jobs:
+  check:
+    if: github.repository == 'abhya2006/KRICKBUZZ-LIVE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Check Render health, submitted page and recent database deliveries
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { setTimeout as wait } from 'node:timers/promises';
+          const site = 'https://krickbuzz-live.vercel.app';
+          const start = Date.now();
+          async function read(url) {
+            const r = await fetch(url, {signal: AbortSignal.timeout(20000), redirect: 'error'});
+            assert.equal(r.status, 200, url + ' returned HTTP ' + r.status);
+            return r;
+          }
+          for (let attempt = 1; ; attempt++) {
+            try {
+              const health = await read('https://krickbuzz-api.onrender.com/api/health');
+              assert.equal((await health.json()).status, 'ok');
+              const page = await read(site + '/matches/demo');
+              assert.match(await page.text(), /id="root"/);
+              const snapshot = await read(site + '/api/matches/demo/snapshot');
+              const [latest, previous] = (await snapshot.json()).balls;
+              assert.ok(Number.isSafeInteger(latest.seq) && latest.seq === previous.seq + 1);
+              const age = Date.now() - Date.parse(latest.createdAt);
+              assert.ok(age >= -10000 && age < 30000, 'Demo delivery stale or invalid. Check simulator and database.');
+              console.log('Latest delivery', latest.seq, 'age (ms)', age, 'total check (ms)', Date.now() - start);
+              break;
+            } catch (error) {
+              if (Date.now() - start >= 240000) throw error;
+              console.warn('::warning::Attempt ' + attempt + ' failed: ' + error.message);
+              await wait(10000);
+            }
+          }
+          JS
