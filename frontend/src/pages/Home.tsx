@@ -62,7 +62,7 @@ export function Home() {
         <div><p className="panel-kicker">Fixtures</p><h2 id="fixtures-title" className="font-display mt-1 text-3xl font-bold uppercase text-white">Match centre</h2></div>
         <Link to="/match-centre" className="text-sm font-semibold text-pitch-300 hover:text-white">View all <span aria-hidden="true">→</span></Link>
       </div>
-      {error ? <div className="surface p-6"><p role="alert" className="text-slate-300">Matches could not be loaded.</p><button className="btn-ghost mt-3" onClick={retry}>Try again</button></div>
+      {error ? <div className="surface p-6"><p role="status" className="text-slate-300">{error}</p><button className="btn-ghost mt-3" onClick={retry}>Try again</button></div>
         : data === null ? <p role="status" className="surface p-6 text-slate-300">Loading matches…</p>
         : matches.length === 0 ? <p className="surface p-6 text-slate-300">No matches available yet.</p>
         : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
